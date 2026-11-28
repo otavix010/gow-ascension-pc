@@ -655,7 +655,12 @@ P=\$(dirname "\$(dirname "\$(dirname "\$W")")")/proton
 z() { echo "Z:\$(echo "\$1" | tr / '\\\\')"; }
 export STEAM_COMPAT_DATA_PATH=\${GOWA_COMPAT:-\$R/out/proton} STEAM_COMPAT_CLIENT_INSTALL_PATH=\${STEAM_COMPAT_CLIENT_INSTALL_PATH:-\$HOME/.local/share/Steam}
 mkdir -p "\$STEAM_COMPAT_DATA_PATH"
-if [ -x "\$P" ] && [ ! -d "\$STEAM_COMPAT_DATA_PATH/pfx/drive_c" ]; then "\$P" run cmd.exe /c exit >/dev/null 2>&1; fi
+# o prefixo de novo pelo script do Proton quando ele muda (o Proton Experimental se atualiza na mesma pasta): é o script
+# que atualiza o vkd3d-proton e o DXVK do prefixo, e o jogo roda direto pelo wine
+V=\$(cat "\$(dirname "\$P")/version" 2>/dev/null)
+if [ -x "\$P" ] && { [ ! -d "\$STEAM_COMPAT_DATA_PATH/pfx/drive_c" ] || [ "\$(cat "\$STEAM_COMPAT_DATA_PATH/otx_proton" 2>/dev/null)" != "\$V" ]; }; then
+    "\$P" run cmd.exe /c exit >/dev/null 2>&1 && printf '%s\n' "\$V" > "\$STEAM_COMPAT_DATA_PATH/otx_proton"
+fi
 if [ -d "\$STEAM_COMPAT_DATA_PATH/pfx/drive_c" ]; then export WINEPREFIX=\$STEAM_COMPAT_DATA_PATH/pfx; else export WINEPREFIX=\$R/out/wineprefix; fi
 export WINEDEBUG=-all WINEDLLOVERRIDES="d3d12,d3d12core,dxgi=n,b;d3dcompiler_47=n"
 export PS3_VFS_ROOT=\$(z "\$R/vfs") PS3_LIBSRE_IMAGE=\$(z "\$R/fw/lle/libsre_image.bin")
@@ -682,6 +687,8 @@ EOF
 }
 # o jogar.sh guarda o wine com que foi feito: com outro wine achado agora (um Proton instalado depois), ele se refaz
 grep -qF "W=\${OTX_WINE:-$WINE}" "$R/jogar.sh" 2>/dev/null || rm -f "$OUT/7_jogar.ok"
+# um jogar.sh de antes da atualização do prefixo pelo Proton (otx_proton) também se refaz
+grep -qF otx_proton "$R/jogar.sh" 2>/dev/null || rm -f "$OUT/7_jogar.ok"
 etapa 7_jogar jogar
 
 # ---------------------------------------------------------------------------- shaders pré-compilados (opcional)
