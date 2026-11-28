@@ -185,6 +185,14 @@ libxml_debian() {
 }
 ferramentas() {
     mkdir -p "$F"; cd "$F" || falha "não deu para criar $F"
+    # a pasta das ferramentas é a mesma para os ports do Ascension, do PSP e do PS2: duas gerações ao mesmo tempo (de
+    # jogos diferentes) baixariam o mesmo arquivo juntas (o report 1450 entre ports). Uma espera a outra só aqui, onde não
+    # roda wine (o wineserver herdaria a trava)
+    exec 9>"$F/.trava"
+    if command -v flock >/dev/null 2>&1 && ! flock -n 9; then
+        msg 'outra geração está baixando as ferramentas: esperando ela terminar'
+        flock 9
+    fi
     [ -x llvm/bin/clang-cl ] || { msg 'baixando o LLVM 19.1.5 (1,5 GB)'; baixar_ferr https://github.com/llvm/llvm-project/releases/download/llvmorg-19.1.5/LLVM-19.1.5-Linux-X64.tar.xz llvm.tar.xz $SHA_LLVM && mkdir -p llvm && tar -C llvm --strip-components=1 -xf llvm.tar.xz && rm llvm.tar.xz || { rm -rf llvm.tar.xz llvm; falha 'o LLVM não baixou'; }; }
     [ -x cmake/bin/cmake ] || { msg 'baixando o CMake'; baixar_ferr https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-linux-x86_64.tar.gz cmake.tgz $SHA_CMAKE && mkdir -p cmake && tar -C cmake --strip-components=1 -xzf cmake.tgz && rm cmake.tgz || { rm -rf cmake.tgz cmake; falha 'o CMake não baixou'; }; }
     [ -x ninja ] || { msg 'baixando o Ninja'; baixar_ferr https://github.com/ninja-build/ninja/releases/download/v1.12.1/ninja-linux.zip ninja.zip $SHA_NINJA && python3 -c "import zipfile;zipfile.ZipFile('ninja.zip').extractall('.')" && chmod +x ninja && rm ninja.zip || { rm -f ninja.zip ninja; falha 'o Ninja não baixou'; }; }
@@ -223,6 +231,7 @@ ferramentas() {
             falha "o lld-link precisa de: ${faltam}(instale o libxml2 2.9 a 2.13 da sua distro, ou abra a Steam uma vez e gere de novo)"
         fi
     fi
+    exec 9>&-
     [ -x venv/bin/python ] || python3 -m venv venv || falha 'python3 -m venv falhou (instale o python3 com venv)'
     venv/bin/python -c 'import Crypto' 2>/dev/null || venv/bin/pip install -q pycryptodome >> "$LOG" 2>&1 || falha 'o pycryptodome não instalou'
     cd "$R"
