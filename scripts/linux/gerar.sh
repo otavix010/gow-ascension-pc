@@ -9,6 +9,10 @@
 # Ferramentas em GOWA_FERR (padrão ~/.local/share/otavix/ferr; baixadas na primeira vez). O wine: OTX_WINE, senão o
 # Proton mais novo da Steam (compatibilitytools.d ou steamapps/common/Proton*), senão o wine do sistema.
 set -u -o pipefail
+# report 1527 (29/11): aberto de dentro da Steam, o gerador herda o LD_PRELOAD do overlay (gameoverlayrenderer.so de 32
+# e de 64 bits). Cada processo do wine avisava "ld.so: ... cannot be preloaded (wrong ELF class)", e esses avisos
+# tomavam as últimas linhas mostradas na falha no lugar do erro de verdade. A geração não usa o overlay.
+unset LD_PRELOAD
 R=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=$R/out/gerar_linux; mkdir -p "$OUT" "$R/dl"
 LOG=$OUT/gerar.log
@@ -56,7 +60,7 @@ ex() {
     local antes; antes=$(wc -l < "$LOG")
     "$@" >> "$LOG" 2>&1 && return 0
     local quem; quem=$(basename "$1"); [ "$1" = "$WINE" ] && [ -n "${2:-}" ] && quem="$(basename "$2") (pelo wine)"
-    local fim; fim=$(tail -n +$((antes + 1)) "$LOG" | grep -av "^\s*$" | tail -12)
+    local fim; fim=$(tail -n +$((antes + 1)) "$LOG" | grep -av -e "^\s*$" -e "ld\.so: object .* LD_PRELOAD cannot be preloaded" | tail -12)
     [ -n "$fim" ] && echo "$fim" | sed "s/^/[gerar]   /"
     falha "$quem falhou (veja $LOG)"
 }
