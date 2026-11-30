@@ -411,6 +411,61 @@ achar_disco() {
     [ -n "$partes" ] && falha "lá dentro há um arquivo dividido em partes ($(basename "$partes")): extraia-o com o 7-Zip/unrar numa pasta e escolha essa pasta"
     falha "não achei o jogo (PS3_GAME com USRDIR) em $d (dentro dela há: $(ls -A "$d" 2>/dev/null | head -6 | tr '\n' ',' | sed 's/,$//; s/,/, /g')). Escolha o arquivo do jogo (.iso, .7z, .zip ou .rar) ou a pasta onde ele foi extraído."
 }
+# um valor do PARAM.SFO (sfo <arquivo> <chave>); sai 1 sem o arquivo ou sem a chave
+sfo() {
+    python3 - "$1" "$2" 2>/dev/null <<'PYSFO'
+import struct, sys
+b = open(sys.argv[1], 'rb').read()
+if b[:4] != b'\0PSF': sys.exit(1)
+chaves, dados, n = struct.unpack_from('<III', b, 8)
+for i in range(n):
+    ko, fmt, tam, _, do = struct.unpack_from('<HHIII', b, 20 + 16 * i)
+    if b[chaves + ko:b.index(b'\0', chaves + ko)].decode() == sys.argv[2]:
+        v = b[dados + do:dados + do + tam]
+        print(struct.unpack_from('<I', v)[0] if fmt == 0x404 else v.rstrip(b'\0').decode('utf-8', 'replace'))
+        sys.exit(0)
+sys.exit(1)
+PYSFO
+}
+# Report 1541 (29/11): no Linux o update escolhido no launcher ia direto para o pkg.exe; um jogador escolheu ali a pasta
+# do disco e a geração parou com FileNotFoundError. Agora vale o mesmo do gerar.ps1 (Motivo-Update e Achar-Update): serve
+# o .pkg, a pasta do update instalado e as pastas em volta onde o RPCS3 o guarda (dev_hdd0/game/<id>), ou um arquivo de
+# dentro dela; o que não serve vira aviso, e o gerador baixa o update 1.04 oficial, como no Automático.
+# motivo_update <pasta> <id>: por que a pasta não é o update 1.04 da versão do disco (vazio se for)
+motivo_update() {
+    local p=$1 t=$2 id cat ver
+    if [ ! -f "$p/PARAM.SFO" ]; then
+        [ -d "$p/PS3_GAME" ] && { echo 'é a pasta do disco, não a do update'; return; }
+        echo 'a pasta não tem o update (PARAM.SFO e USRDIR/GOWA.SELF)'; return
+    fi
+    id=$(sfo "$p/PARAM.SFO" TITLE_ID); cat=$(sfo "$p/PARAM.SFO" CATEGORY); ver=$(sfo "$p/PARAM.SFO" APP_VER)
+    [ "$id" = "$t" ] || { echo "é de outra versão ou de outro jogo (${id:-sem TITLE_ID}); o disco é o $t"; return; }
+    [ "$cat" = GD ] || { echo 'é o disco, não o update'; return; }
+    [ "$ver" = 01.04 ] || { echo "é a versão $ver; o port precisa da 01.04"; return; }
+    [ -f "$p/USRDIR/GOWA.SELF" ] || echo 'falta o USRDIR/GOWA.SELF'
+}
+# achar_update <escolhido> <id>: UPD_PKG (o .pkg, conferido depois de extraído) ou UPD_PASTA; senão UPD_MOTIVO
+achar_update() {
+    local p=$1 t=$2 c m
+    UPD_PKG=''; UPD_PASTA=''; UPD_MOTIVO=''
+    if [ -f "$p" ]; then
+        case "${p,,}" in *.pkg) UPD_PKG=$p; return ;; esac
+        p=$(dirname "$p")
+    fi
+    [ -d "$p" ] || { UPD_MOTIVO='não existe mais'; return; }
+    for c in "$p" "$p/$t" "$p/game/$t" "$p/dev_hdd0/game/$t" "$(dirname "$p")"; do
+        [ -d "$c" ] || continue
+        m=$(motivo_update "$c" "$t")
+        [ -z "$m" ] && { UPD_PASTA=$c; return; }
+        [ -z "$UPD_MOTIVO" ] && UPD_MOTIVO=$m
+    done
+    # um .pkg do jogo solto na pasta, o do 1.04 antes
+    c=$(find "$p" -maxdepth 1 -type f -iname "*$t*.pkg" 2>/dev/null | awk '{print ($0 ~ /0104|1\.04/ ? 0 : 1) "\t" $0}' | sort | head -1 | cut -f2-)
+    [ -n "$c" ] && UPD_PKG=$c
+}
+update_nao_serve() {
+    msg "o update escolhido ($UPDATE) não serve: $1. Baixando o update 1.04 oficial no lugar dele (no launcher, deixe o update em Automático para não ver este aviso)"
+}
 jogo() {
     [ -n "$DISCO" ] || falha 'falta --disco (a pasta com PS3_GAME, ou o .iso/.7z/.zip/.rar do jogo)'
     ACHADO=''; achar_disco "$DISCO"; local d=$ACHADO
@@ -451,8 +506,20 @@ jogo() {
     mkdir -p "$R/vfs"
     rm -f "$R/vfs/PS3_GAME"; [ -e "$R/vfs/PS3_GAME" ] && mv "$R/vfs/PS3_GAME" "$R/vfs/PS3_GAME.antigo-$(date +%Y%m%d%H%M%S)"
     ln -s "$(cd "$d/PS3_GAME" && pwd)" "$R/vfs/PS3_GAME"   # o vfs do jogo vê o disco sem copiar 34 GB
-    local pkg=$UPDATE
-    if [ -z "$pkg" ]; then
+    local pkg='' upd='' m t=$R/out/update_pkg
+    if [ -n "$UPDATE" ] && [ "$UPDATE" != auto ]; then
+        achar_update "$UPDATE" "$titulo"
+        if [ -n "$UPD_PKG" ]; then pkg=$UPD_PKG
+        elif [ -n "$UPD_PASTA" ]; then upd=$UPD_PASTA; msg "update: $upd"
+        else update_nao_serve "$UPD_MOTIVO"; fi
+    fi
+    if [ -z "$upd" ] && [ -n "$pkg" ]; then
+        rm -rf "$t"; eng pkg.exe "$pkg" "$t"
+        upd=$(find "$t" -name PARAM.SFO | head -1); upd=${upd:+$(dirname "$upd")}
+        m=$(motivo_update "${upd:-$t}" "$titulo")
+        if [ -n "$m" ]; then update_nao_serve "o .pkg $m"; upd=''; else msg "update: $pkg"; fi
+    fi
+    if [ -z "$upd" ]; then
         pkg=$R/dl/${titulo}_update_1.04.pkg
         if [ "$(sha1sum "$pkg" 2>/dev/null | cut -d' ' -f1)" != "$UPDATE_SHA1" ]; then
             msg 'baixando o update 1.04 oficial do servidor da PlayStation (235 MB)'
@@ -462,10 +529,9 @@ jogo() {
                 falha "o update 1.04 não baixou; baixe pelo navegador ($UPDATE_URL) e passe --update <arquivo>"
             [ "$(sha1sum "$pkg" | cut -d' ' -f1)" = "$UPDATE_SHA1" ] || { rm -f "$pkg"; falha 'o update baixado não confere (SHA-1)'; }
         fi
+        rm -rf "$t"; eng pkg.exe "$pkg" "$t"
+        upd=$(dirname "$(find "$t" -name PARAM.SFO | head -1)")
     fi
-    local t=$R/out/update_pkg; rm -rf "$t"
-    eng pkg.exe "$pkg" "$t"
-    local upd; upd=$(dirname "$(find "$t" -name PARAM.SFO | head -1)")
     [ -f "$upd/USRDIR/GOWA.SELF" ] || falha "não achei USRDIR/GOWA.SELF no update ($upd)"
     grep -aq "$titulo" "$upd/PARAM.SFO" || falha "o update escolhido não é o da versão do disco ($titulo)"
     mkdir -p "$R/vfs/game/$titulo"; cp -r "$upd/." "$R/vfs/game/$titulo/"
