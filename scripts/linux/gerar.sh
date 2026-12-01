@@ -27,6 +27,10 @@ while [ $# -gt 0 ]; do
         *) echo "opção desconhecida: $1"; exit 2 ;;
     esac
 done
+# "auto" é o mesmo que nada, como no gerar.ps1: o update e o firmware oficiais baixados pelo gerador (01/12: o
+# firmware "auto" ia como nome de arquivo para o pup_libsre.py e a etapa 3 parava)
+[ "$UPDATE" = auto ] && UPDATE=''
+[ "$FIRMWARE" = auto ] && FIRMWARE=''
 
 # as mesmas constantes do gerar.ps1
 SHA_GOWA=813723ac4e091d79ea20ad2500b2e86cb0fd25f3736541431921273e7a77246d
