@@ -972,9 +972,18 @@ function Achar-PS3Game([string]$raiz) {
         $c = @($c | Sort-Object { if ($_.Name -match 'BCUS98232|BCES0174[12]|Ascension') { 0 } else { 1 } })
         if ($c) { return $c[0].FullName }
     }
-    $p = Get-ChildItem -LiteralPath $raiz -Directory -Recurse -Depth 3 -Filter PS3_GAME -ErrorAction SilentlyContinue |
-         Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'USRDIR') -PathType Container } | Select-Object -First 1
-    if ($p) { return $p.Parent.FullName }
+    # reports 1549/1551/1552 (30/11): a pasta escolhida era a raiz do drive; com outros jogos de PS3 nela, o primeiro
+    # PS3_GAME achado podia ser o de outro jogo. O do Ascension (pelo TITLE_ID do PARAM.SFO) vem primeiro.
+    # O vfs do port (a ligação que o gerador faz para o disco) não conta: achado de uma pasta acima do port, ele
+    # viraria o disco de si mesmo (reports 1183/1184)
+    $vfsPort = [IO.Path]::GetFullPath((Join-Path $R 'vfs')).TrimEnd('\') + '\'
+    $ps = @(Get-ChildItem -LiteralPath $raiz -Directory -Recurse -Depth 3 -Filter PS3_GAME -ErrorAction SilentlyContinue |
+            Where-Object { -not $_.FullName.StartsWith($vfsPort, [StringComparison]::OrdinalIgnoreCase) -and
+                           (Test-Path -LiteralPath (Join-Path $_.FullName 'USRDIR') -PathType Container) })
+    if ($ps) {
+        $asc = @($ps | Where-Object { (Id-Disco $_.FullName) -match '^(BCUS98232|BCES0174[12])$' })
+        return $(if ($asc) { $asc[0] } else { $ps[0] }).Parent.FullName
+    }
     return $null
 }
 # o arquivo do disco (.iso/.7z/.zip/.rar) na pasta ou até $prof níveis abaixo: um só, ou, com vários, a única .iso
@@ -986,9 +995,26 @@ function Arquivo-Do-Disco([string]$d, [int]$prof = 3) {
                           -not $_.FullName.StartsWith($raizPort, [StringComparison]::OrdinalIgnoreCase) -and
                           $_.FullName -notmatch '\\Otavix[^\\]*\\' -and $_.Length -gt 100MB })
     if ($c.Count -eq 1) { return $c[0].FullName }
+    # reports 1549/1551/1552 (30/11): vários jogos na pasta (a raiz de um drive): os com o nome do Ascension, se houver
+    $nome = @($c | Where-Object { $_.Name -match 'Ascension|BCUS98232|BCES0174[12]' })
+    if ($nome.Count -eq 1) { return $nome[0].FullName }
+    if ($nome) { $c = $nome }
     $iso = @($c | Where-Object { $_.Extension -ieq '.iso' })
     if ($iso.Count -eq 1) { return $iso[0].FullName }
     return $null
+}
+# o que há numa pasta (e um nível abaixo), para a mensagem de "não achei o jogo"; sem a pasta do port, a lixeira e a
+# pasta de sistema de uma raiz de drive
+function Listar-Pasta([string]$d) {
+    $raizPort = [IO.Path]::GetFullPath($R).TrimEnd('\')
+    $dentro = @(Get-ChildItem -LiteralPath $d -Force -ErrorAction SilentlyContinue |
+                Where-Object { $_.Name -notin @('$RECYCLE.BIN', 'System Volume Information') -and
+                               $_.FullName.TrimEnd('\') -ine $raizPort } | Select-Object -First 8 | ForEach-Object {
+        if ($_.PSIsContainer) {
+            $sub = @(Get-ChildItem -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue | Select-Object -First 4 | ForEach-Object Name)
+            "$($_.Name)\ [$(if ($sub) { $sub -join ', ' } else { 'vazia' })]"
+        } else { "$($_.Name) ($([math]::Round($_.Length / 1MB)) MB)" } })
+    if ($dentro) { $dentro -join ', ' } else { 'nada' }
 }
 # o disco também pode vir compactado: extrai uma vez para disco\ (o tar do Windows lê 7z, zip, rar e iso)
 # Report 1464 (24/11): a versão digital da PSN (NPUA80918 nos EUA; NPEA, NPJA... nas outras regiões) não tem PS3_GAME:
@@ -1191,12 +1217,21 @@ function Achar-Disco([string]$d) {
         # report 33: a pasta escolhida era a dos ports do launcher (a que tem gow-ascension\ dentro), não a do jogo
         $cheio = [IO.Path]::GetFullPath($d).TrimEnd('\')
         $raizPort = [IO.Path]::GetFullPath($R).TrimEnd('\')
-        if ($cheio -ieq $raizPort -or $cheio -ieq (Split-Path $raizPort)) {
-            $como = ' (essa é a pasta onde o launcher instala os ports, não a do jogo)'
+        # reports 1549/1551/1552 (30/11): a raiz do drive onde o port está (D:\ com D:\gow-ascension) virava "a pasta
+        # do CÓDIGO do port" (o gerar.ps1 e o NOVIDADES.md do próprio port instalado, um nível abaixo), e a comparação
+        # com a pasta de cima do port não valia para uma raiz ("D:" contra "D:\")
+        $paiPort = (Split-Path $raizPort).TrimEnd('\')
+        $raizDrive = $cheio -match '^[A-Za-z]:$'
+        if ($cheio -ieq $raizPort -or $cheio -ieq $paiPort -or ($raizDrive -and -not $como)) {
+            $onde = if ($raizDrive) { "essa é a raiz do drive $cheio\" } else { 'essa é a pasta onde o launcher instala os ports' }
+            if ($raizDrive -and $cheio -ieq $paiPort) { $onde += ', onde o launcher instalou o port' }
+            $como = (" ($onde, não a pasta do jogo, e o jogo não está nela nem até três pastas abaixo; dentro dela há: " +
+                     "$(Listar-Pasta $d). Escolha exatamente a pasta do jogo, a que tem PS3_GAME, ou o arquivo dele)")
         }
         # reports 99 e 101: a pasta escolhida é o código do port (o gow-ascension-pc baixado do GitHub), não o jogo
         elseif (@(Get-ChildItem -LiteralPath $d -Recurse -Depth 1 -Force -ErrorAction SilentlyContinue |
-                  Where-Object { $_.Name -in @('gerar.ps1', 'ps3recomp', 'NOVIDADES.md') }).Count -ge 2 -or
+                  Where-Object { -not $_.FullName.StartsWith($raizPort + '\', [StringComparison]::OrdinalIgnoreCase) -and
+                                 $_.Name -in @('gerar.ps1', 'ps3recomp', 'NOVIDADES.md') }).Count -ge 2 -or
                 (Split-Path -Leaf $cheio) -ieq 'ps3recomp') {
             $como = (' (essa é a pasta do CÓDIGO do port, o gow-ascension-pc baixado do GitHub, não o jogo: o launcher ' +
                      'já baixa o port sozinho. Escolha aqui a sua cópia do God of War: Ascension do PS3, a pasta com ' +
@@ -1233,14 +1268,7 @@ function Achar-Disco([string]$d) {
         $npid = Versao-Digital $d
         if ($npid) { throw (Texto-Digital $npid) }
         # o que há lá dentro (e um nível abaixo), para quem escolheu uma pasta com nome de .iso ou a pasta errada
-        if (-not $como) {
-            $dentro = @(Get-ChildItem -LiteralPath $d -Force -ErrorAction SilentlyContinue | Select-Object -First 6 | ForEach-Object {
-                if ($_.PSIsContainer) {
-                    $sub = @(Get-ChildItem -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue | Select-Object -First 4 | ForEach-Object Name)
-                    "$($_.Name)\ [$(if ($sub) { $sub -join ', ' } else { 'vazia' })]"
-                } else { "$($_.Name) ($([math]::Round($_.Length / 1MB)) MB)" } })
-            $como = " (dentro dela há: $(if ($dentro) { $dentro -join ', ' } else { 'nada' }))"
-        }
+        if (-not $como) { $como = " (dentro dela há: $(Listar-Pasta $d))" }
         throw ("não achei o jogo (PS3_GAME com USRDIR) em $d$como. No launcher, clique em `"Escolher o disco de novo`" e " +
                'escolha o arquivo do jogo (.7z, .zip, .rar ou .iso) ou a pasta onde ele foi extraído.')
     }
