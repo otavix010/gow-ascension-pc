@@ -195,6 +195,8 @@ $faltam = @($sis | Where-Object { $noPath -notcontains $_ })
 if ($faltam) { $env:PATH = ($faltam -join ';') + ';' + $env:PATH }
 
 function Msg($t) { Write-Host "[gerar] $t" -ForegroundColor Cyan }
+# Tamanho em MB/GB com ponto decimal fixo: o {0:N0} seguia a cultura do Windows (no indiano saía "7,68,45,945").
+function Tamanho([int64]$n) { $c = [Globalization.CultureInfo]::InvariantCulture; if ($n -ge 1GB) { ($n / 1GB).ToString('0.00', $c) + ' GB' } elseif ($n -ge 1MB) { ($n / 1MB).ToString('0.0', $c) + ' MB' } else { $n.ToString($c) + ' bytes' } }
 
 # Report 902 (06/11): duas gerações ao mesmo tempo na mesma pasta brigavam pelos mesmos arquivos (o log
 # da etapa 4 "sendo usado por outro processo"). Uma trava por pasta de instalação: a segunda para logo,
@@ -1615,7 +1617,7 @@ function Conferir-Arquivos([string]$pg) {
             $f = Get-Item -LiteralPath $alvo -Force -ErrorAction SilentlyContinue
         }
         if (-not $f) { $ruins += "$nome (falta)" }
-        elseif ($f.Length -ne [int64]$tam) { $ruins += ("{0} ({1:N0} bytes, deviam ser {2:N0})" -f $nome, $f.Length, [int64]$tam) }
+        elseif ($f.Length -ne [int64]$tam) { $ruins += ("{0} ({1}, devia ter {2})" -f $nome, (Tamanho $f.Length), (Tamanho ([int64]$tam))) }
     }
     # Reports 1026-1029, 1033, 1036, 1037, 1043, 1045 (09/11): vários jogadores com a MESMA cópia, GAME.PSARC com
     # 4.801.906 bytes e sem os pacotes de idiomas, do multiplayer e dos extras: uma versão reduzida que circula, não uma
