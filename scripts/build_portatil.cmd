@@ -54,6 +54,15 @@ if not defined WindowsSdkDir (
   cmd /c exit 2
   goto fim
 )
+rem Report 1567 (03/12): o vcvars64.bat achou o SDK, mas o toolset MSVC estava sem as bibliotecas (msvcrtd.lib,
+rem oldnames.lib) e o teste de compilador do CMake parava em "lld-link: could not open". Sem bloco "if (...)": o caminho
+rem tem parenteses. GOWA_TESTE_SEM_MSVC=1 (testes) aponta para uma pasta vazia, sem mexer no Visual Studio.
+if "%GOWA_TESTE_SEM_MSVC%"=="1" set "VCToolsInstallDir=%TEMP%\gowa_teste_sem_msvc\"
+if exist "%VCToolsInstallDir%lib\x64\msvcrt.lib" goto msvc_ok
+echo GOWA_ERRO_MSVC: o Visual Studio esta sem as bibliotecas do C++ ^(msvcrt.lib em "%VCToolsInstallDir%lib\x64"^): falta o componente MSVC v143 ^(Desenvolvimento para desktop com C++^)
+cmd /c exit 4
+goto fim
+:msvc_ok
 rem O ninja que vem com o Visual Studio, pelo caminho completo: o primeiro do PATH pode ser de outro
 rem programa ou estar quebrado (report 332: 'ninja --version' terminou com 0xc000003e)
 set "NINJA=%GOWA_VS%\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe"

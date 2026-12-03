@@ -2235,9 +2235,30 @@ function Compilar-Build([string]$a) {
             Exec $LOG "`"$R\scripts\build_portatil.cmd`" $ba"
         }
     }
+    # report 1567 (03/12): Visual Studio sem as bibliotecas do MSVC (msvcrtd.lib, oldnames.lib; o build_portatil.cmd
+    # confere o msvcrt.lib antes de configurar). Pede o componente ao instalador e tenta de novo; a pasta da build fica
+    # (a falha vem antes do CMake). Se continuar faltando, a mensagem de Modificar no Build Tools.
+    $semMsvc = $false
+    if (-not (Test-Path $exe) -and (Novo-No-Log $l0 'GOWA_ERRO_MSVC')) {
+        $inst = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\setup.exe"
+        if ($env:GOWA_TESTE_SEM_MSVC -eq '1') { Msg 'teste: o instalador do Visual Studio não é chamado (GOWA_TESTE_SEM_MSVC)' }
+        elseif ((Test-Path $inst) -and -not $script:pediuMsvc) {
+            $script:pediuMsvc = $true   # a portátil depois da nativa não pede de novo
+            Msg 'o Visual Studio está sem as bibliotecas do C++ (MSVC): instalando o componente (alguns minutos; o Windows pede permissão)'
+            Instalar-ComponenteVS $inst 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64'
+        }
+        $l2 = (Get-Item -LiteralPath $LOG).Length
+        Exec $LOG "`"$R\scripts\build_portatil.cmd`" $ba"
+        $semMsvc = -not (Test-Path $exe) -and (Novo-No-Log $l2 'GOWA_ERRO_MSVC')
+        if ($semMsvc) {
+            Msg ('as bibliotecas do C++ continuam faltando. Abra o "Visual Studio Installer", clique em Modificar no Build Tools ' +
+                 '2022 e marque "Desenvolvimento para desktop com C++" (com o MSVC v143 e o SDK do Windows 11); depois gere de novo')
+        }
+    }
     # report 415: o ninja parou no meio dos arquivos grandes da PPU (provável falta de memória com muitos clang em
-    # paralelo). A compilação continua de onde parou com 2 de cada vez.
-    if (-not (Test-Path $exe) -and (Test-Path (Join-Path $R "port\$bd\build.ninja"))) {
+    # paralelo). A compilação continua de onde parou com 2 de cada vez. Sem as bibliotecas do MSVC não adianta (a
+    # mensagem acima já diz o que fazer).
+    if (-not (Test-Path $exe) -and -not $semMsvc -and (Test-Path (Join-Path $R "port\$bd\build.ninja"))) {
         Msg 'a compilação parou; tentando de novo com 2 arquivos por vez (menos memória)'
         $env:GOWA_JOBS = '2'
         Exec $LOG "`"$R\scripts\build_portatil.cmd`" $ba"
