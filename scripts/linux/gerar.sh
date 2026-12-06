@@ -109,8 +109,50 @@ prerequisitos() {
     if [ -n "$DISCO" ] && [ -f "$DISCO" ] && ! command -v bsdtar >/dev/null 2>&1; then
         falha 'para abrir o arquivo do jogo (.iso/.7z/.zip/.rar) é preciso o bsdtar (pacote libarchive); ou extraia o arquivo e escolha a pasta'
     fi
+    # reports 1590-1595 (06/12): a falta de espaço para extrair o arquivo do disco e a .iso criptografada (Redump) só
+    # paravam a geração na etapa 2_jogo; agora as duas são conferidas aqui (o mesmo do gerar.ps1). Uma .iso é lida
+    # direto (ISO 9660: o sistema de arquivos de um disco de PS3 não é cifrado nem nas cópias criptografadas, o conteúdo
+    # dos arquivos é); todo .PSARC de uma cópia decriptada começa com "PSAR". O que não der para ler fica para a etapa 2.
+    local precisa=15 oque='a geração precisa de uns 15 GB'
+    if [ -n "$DISCO" ] && [ -f "$DISCO" ] && [ -z "$(ls -A "$R/disco" 2>/dev/null)" ]; then
+        precisa=51; oque='a geração precisa de uns 15 GB, mais uns 35 GB para extrair o arquivo do disco'
+    fi
     local livre; livre=$(df -Pk "$R" | awk 'NR==2{print int($4/1048576)}')
-    [ "${livre:-99}" -ge 15 ] || falha "pouco espaço em $(df -P "$R" | awk 'NR==2{print $6}'): ${livre} GB livres, e a geração precisa de uns 15 GB"
+    [ "${livre:-99}" -ge "$precisa" ] || falha "pouco espaço em $(df -P "$R" | awk 'NR==2{print $6}'): ${livre} GB livres, e $oque"
+    case "$DISCO" in
+        *.[iI][sS][oO]) [ -f "$DISCO" ] || return 0 ;;
+        *) return 0 ;;
+    esac
+    local cab; cab=$(python3 - "$DISCO" 2>/dev/null <<'PYISO'
+import struct, sys
+def cab(iso, caminho):
+    with open(iso, 'rb') as f:
+        f.seek(16 * 2048); s = f.read(2048)
+        if len(s) < 2048 or s[0] != 1 or s[1:6] != b'CD001': return None
+        lba, tam = struct.unpack_from('<I', s, 158)[0], struct.unpack_from('<I', s, 166)[0]
+        for nome in caminho:
+            if tam > 4 << 20: return None
+            f.seek(lba * 2048); d = f.read(tam); i = 0; achou = False
+            while i < len(d):
+                n = d[i]
+                if n == 0: i = (i // 2048 + 1) * 2048; continue
+                if i + 33 > len(d): break
+                nr = d[i + 33:i + 33 + d[i + 32]].decode('ascii', 'replace').split(';')[0].rstrip('.')
+                if nr.upper() == nome:
+                    lba, tam = struct.unpack_from('<I', d, i + 2)[0], struct.unpack_from('<I', d, i + 10)[0]
+                    achou = True; break
+                i += n
+            if not achou: return None
+        f.seek(lba * 2048); return f.read(4)
+for nome in ('GAME.PSARC', 'SHELL.PSARC'):
+    c = cab(sys.argv[1], ('PS3_GAME', 'USRDIR', nome))
+    if c is not None:
+        print('%s %s' % (nome, 'ok' if c == b'PSAR' else 'cifrado')); break
+PYISO
+)
+    case "$cab" in
+        *' cifrado') falha "a sua cópia do jogo está criptografada (o ${cab% *} da .iso não começa como um pacote do jogo; é o caso das .iso da Redump, feitas para gravar em disco). O port precisa de uma cópia decriptada: a pasta com PS3_GAME tirada do seu PS3 ou do RPCS3, ou uma .iso decriptada." ;;
+    esac
 }
 prerequisitos
 

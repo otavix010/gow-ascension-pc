@@ -263,6 +263,67 @@ if ($Disco) {
                "pendrive, ligue-o (a letra precisa ser a mesma) ou escolha de novo o arquivo ou a pasta do jogo no launcher.")
     }
 }
+# reports 1590-1595 (06/12): falta de espaço e .iso criptografada (Redump) só paravam a geração na etapa 2_jogo,
+# depois das ferramentas (o Visual Studio pode levar meia hora para instalar). Quando o disco escolhido é um arquivo
+# e ainda vai ser extraído, as duas coisas são conferidas aqui, antes de tudo; as conferências da etapa 2 continuam.
+# Uma .iso é lida direto (ISO 9660: o sistema de arquivos de um disco de PS3 não é cifrado nem nas cópias
+# criptografadas, o conteúdo dos arquivos é): todo .PSARC de uma cópia decriptada começa com "PSAR" (ver
+# Conferir-Arquivos, report 1365). Qualquer coisa que não dê para ler aqui fica para a etapa 2, como antes.
+function Iso-Cabecalho([string]$iso, [string[]]$caminho) {
+    $fs = $null
+    try {
+        $fs = [IO.File]::OpenRead($iso)
+        $s = New-Object byte[] 2048
+        $fs.Position = 16 * 2048
+        if ($fs.Read($s, 0, 2048) -ne 2048 -or $s[0] -ne 1 -or [Text.Encoding]::ASCII.GetString($s, 1, 5) -ne 'CD001') { return $null }
+        $lba = [BitConverter]::ToUInt32($s, 156 + 2); $tam = [BitConverter]::ToUInt32($s, 156 + 10)
+        foreach ($nome in $caminho) {
+            if ($tam -gt 4MB) { return $null }
+            $d = New-Object byte[] $tam
+            $fs.Position = [int64]$lba * 2048
+            if ($fs.Read($d, 0, $tam) -ne $tam) { return $null }
+            $achou = $false; $i = 0
+            while ($i -lt $tam) {
+                $n = $d[$i]
+                if ($n -eq 0) { $i = ([math]::Floor($i / 2048) + 1) * 2048; continue }
+                if ($i + 33 -gt $tam) { break }
+                $nl = $d[$i + 32]
+                $nr = ([Text.Encoding]::ASCII.GetString($d, $i + 33, $nl) -split ';')[0].TrimEnd('.')
+                if ($nr -ieq $nome) {
+                    $lba = [BitConverter]::ToUInt32($d, $i + 2); $tam = [BitConverter]::ToUInt32($d, $i + 10)
+                    $achou = $true; break
+                }
+                $i += $n
+            }
+            if (-not $achou) { return $null }
+        }
+        $cab = New-Object byte[] 4
+        $fs.Position = [int64]$lba * 2048
+        if ($fs.Read($cab, 0, 4) -ne 4) { return $null }
+        return [Text.Encoding]::ASCII.GetString($cab)
+    } catch { return $null } finally { if ($fs) { $fs.Dispose() } }
+}
+if ($Disco -and ($Refazer -or -not (Test-Path $marcaJogo)) -and (Test-Path -LiteralPath $Disco -PathType Leaf) -and
+    $Disco -match '\.(7z|zip|rar|iso)$' -and -not (Test-Path -LiteralPath (Join-Path $R 'disco\*'))) {
+    $precisa = [math]::Max(36GB, (Get-Item -LiteralPath $Disco).Length * 1.1)
+    $livre = (Get-PSDrive -Name $R.Substring(0, 1)).Free
+    if ($livre -lt $precisa) {
+        throw ("pouco espaço para extrair o disco: {0:N0} GB livres em {1}, e o jogo extraído ocupa uns 35 GB. Libere espaço nessa unidade e gere de novo." -f ($livre / 1GB), $R.Substring(0, 2))
+    }
+    if ($Disco -match '\.iso$') {
+        foreach ($nome in @('GAME.PSARC', 'SHELL.PSARC')) {
+            $cab = Iso-Cabecalho $Disco @('PS3_GAME', 'USRDIR', $nome)
+            if ($cab -and $cab -ne 'PSAR') {
+                throw ('a sua cópia do jogo está criptografada: os arquivos estão lá, mas o conteúdo vem cifrado (é o caso ' +
+                       'das .iso da Redump, feitas para gravar em disco; o ' + $nome + ' não começa como um pacote do jogo), e ' +
+                       'com ela o jogo abre e fecha sozinho. O port precisa de uma cópia decriptada: a pasta com PS3_GAME ' +
+                       'tirada do seu PS3 ou do RPCS3, ou uma .iso decriptada. No launcher, clique em "Escolher o disco de ' +
+                       'novo" e escolha essa cópia.')
+            }
+            if ($cab) { break }
+        }
+    }
+}
 # sem -Update / -Firmware: baixa os oficiais (etapas 2 e 3)
 if (-not $Update) { $Update = 'auto' }
 if (-not $Firmware) { $Firmware = 'auto' }
