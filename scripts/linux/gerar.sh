@@ -129,23 +129,49 @@ trap 'rm -f "$TRAVA"' EXIT
 # ---------------------------------------------------------------------------- ferramentas
 F=${GOWA_FERR:-$HOME/.local/share/otavix/ferr}
 export GOWA_FERR=$F
-achar_wine() {
-    [ -n "${OTX_WINE:-}" ] && [ -x "$OTX_WINE" ] && { echo "$OTX_WINE"; return; }
+# Reports 1586/1587 (06/12): o laço antigo, "for w in $(ls -dt ...)", partia nos espaços os Protons da Steam ("Proton -
+# Experimental", "Proton 11.0", "Proton Hotfix"), que nunca eram escolhidos; com um GE-Proton 6.21 em compatibilitytools.d
+# o gerador usava o wine 6.21, em que o pkg.exe (Python empacotado) não abre ("init_sys_streams ... Invalid handle").
+# Agora: todos os candidatos (com espaço no nome também), o de wine mais novo pelo "wine --version" (empate: o arquivo
+# mais recente), e um wine abaixo do 7 só se não houver outro (o gerar avisa e explica, ver aviso_wine_antigo).
+WINE_MIN=7
+wine_major() { "$1" --version 2>/dev/null | sed -n 's/^wine-\([0-9][0-9]*\).*/\1/p' | head -1; }
+candidatos_wine() {
     local w
-    for w in $(ls -dt "$HOME"/.local/share/Steam/compatibilitytools.d/*/files/bin/wine \
-                      "$HOME"/.steam/steam/compatibilitytools.d/*/files/bin/wine \
-                      "$HOME"/.local/share/Steam/steamapps/common/Proton*/files/bin/wine \
-                      "$HOME"/.steam/steam/steamapps/common/Proton*/files/bin/wine \
-                      "$HOME"/.var/app/com.valvesoftware.Steam/.local/share/Steam/compatibilitytools.d/*/files/bin/wine \
-                      "$HOME"/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/Proton*/files/bin/wine \
-                      /usr/share/steam/compatibilitytools.d/*/files/bin/wine 2>/dev/null); do
-        [ -x "$w" ] && { echo "$w"; return; }
+    for w in "$HOME"/.local/share/Steam/compatibilitytools.d/*/files/bin/wine \
+             "$HOME"/.steam/steam/compatibilitytools.d/*/files/bin/wine \
+             "$HOME"/.local/share/Steam/steamapps/common/Proton*/files/bin/wine \
+             "$HOME"/.steam/steam/steamapps/common/Proton*/files/bin/wine \
+             "$HOME"/.var/app/com.valvesoftware.Steam/.local/share/Steam/compatibilitytools.d/*/files/bin/wine \
+             "$HOME"/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/Proton*/files/bin/wine \
+             /usr/share/steam/compatibilitytools.d/*/files/bin/wine; do
+        [ -x "$w" ] && printf '%s\n' "$w"
     done
     # reports 1387/1388 (20/11, CachyOS): sem Proton achado, o wine do sistema gerava o jogo, mas o D3D12 dele não abre a
     # engine (D3D12CreateDevice falhou; numa outra vez "free(): invalid size"). Ele ainda serve para os programas da
-    # geração; o jogar (etapa 7) para e explica. O proton-cachyos da distro (/usr/share/steam/compatibilitytools.d) e a
-    # Steam pelo Flatpak agora entram na busca acima.
+    # geração; o jogar (etapa 7) para e explica. Entra por último: só ganha se não houver Proton.
     command -v wine
+}
+achar_wine() {
+    [ -n "${OTX_WINE:-}" ] && [ -x "$OTX_WINE" ] && { echo "$OTX_WINE"; return; }
+    local w m t melhor='' mm=-1 mt=0 sistema
+    sistema=$(command -v wine)
+    while IFS= read -r w; do
+        [ -n "$w" ] || continue
+        m=$(wine_major "$w"); m=${m:-0}
+        t=$(stat -c %Y "$w" 2>/dev/null || echo 0)
+        [ "$w" = "$sistema" ] && [ -n "$melhor" ] && continue   # o do sistema só sem Proton nenhum
+        if [ "$m" -gt "$mm" ] || { [ "$m" -eq "$mm" ] && [ "$t" -gt "$mt" ]; }; then melhor=$w; mm=$m; mt=$t; fi
+    done < <(candidatos_wine)
+    [ -n "$melhor" ] && echo "$melhor"
+}
+# wine abaixo do mínimo: a lista dos achados, para a mensagem (vazia se o escolhido serve)
+aviso_wine_antigo() {
+    local m; m=$(wine_major "$1"); m=${m:-0}
+    [ "$m" -ge "$WINE_MIN" ] && return 0
+    local w l=''
+    while IFS= read -r w; do [ -n "$w" ] && l="$l; $("$w" --version 2>/dev/null || echo '?') em $w"; done < <(candidatos_wine)
+    falha "só achei wine/Proton antigo demais para os programas da geração (precisa do wine $WINE_MIN ou mais novo; achados${l#;}). Na Steam, instale o \"Proton Experimental\" (Biblioteca > Ferramentas) ou um GE-Proton recente e gere de novo; ou defina OTX_WINE com o caminho de um wine novo"
 }
 # o wine achado é de um Proton (tem o script proton três pastas acima)
 wine_do_proton() { [ -x "$(dirname "$(dirname "$(dirname "$1")")")/proton" ]; }
@@ -244,15 +270,17 @@ ferramentas() {
     venv/bin/python -c 'import Crypto' 2>/dev/null || venv/bin/pip install -q pycryptodome >> "$LOG" 2>&1 || falha 'o pycryptodome não instalou'
     cd "$R"
 }
+WINE_ESCOLHIDO=${OTX_WINE:-}
 WINE=$(achar_wine)
 [ -n "$WINE" ] || falha 'nenhum Proton achado: na Steam, instale o "Proton Experimental" ou o GE-Proton (ou defina OTX_WINE com o caminho de um wine)'
+[ -n "$WINE_ESCOLHIDO" ] && [ "$WINE_ESCOLHIDO" = "$WINE" ] || aviso_wine_antigo "$WINE"   # o OTX_WINE do usuário vale como está
 etapa 1_ferramentas ferramentas
 PY=$F/venv/bin/python
 export OTX_WINE=$WINE WINEDEBUG=-all WINEPREFIX=${GOWA_WINEPREFIX:-$R/out/wineprefix}
 mkdir -p "$WINEPREFIX"
 msg "wine: $WINE"
 # um .exe da engine pelo wine (os caminhos /home/... chegam como Z:\home\...); uma falha para o gerador
-eng() { local p=$1; shift; ( cd "$R/engine" && ex "$WINE" "bin/$p" "$@" ) || exit 1; }
+eng() { local p=$1; shift; ( cd "$R/engine" && ex "$WINE" "bin/$p" "$@" < /dev/null ) || exit 1; }   # 1586: entrada padrão válida
 # um zip feito no Windows pode ter os nomes com \ (o pacote da engine): vira pasta; nada sai da pasta de destino
 extrair_zip() {
     python3 - "$1" "$2" <<'EOF'
