@@ -4,6 +4,17 @@ O Otavix Launcher mostra este arquivo na página "Novidades" do jogo. Cada atual
 "## <data> · <versão>" e o texto em português (### pt), inglês (### en) e, quando houver, espanhol (### es).
 As mais novas ficam em cima.
 
+## 06/12/2026 · gerador: Linux com Proton em pasta com espaço e conferências antes de começar
+### pt
+- **Linux:** o gerador agora funciona com o Proton da Steam instalado em pasta com espaço no nome (por exemplo "Proton - Experimental"); antes ele só achava os de nome sem espaço e podia cair num wine antigo demais.
+- **Gerador:** antes de começar, confere se há espaço para extrair o disco e se a .iso é uma cópia criptografada, e avisa na hora, sem esperar a instalação das ferramentas.
+### en
+- **Linux:** the generator now works with the Steam Proton installed in a folder with a space in its name (for example "Proton - Experimental"); before, it only found the ones without spaces and could end up with a wine that was too old.
+- **Generator:** before starting, it checks that there is room to extract the disc and whether the .iso is an encrypted copy, and warns right away, without waiting for the tools to install.
+### es
+- **Linux:** el generador ahora funciona con el Proton de Steam instalado en una carpeta con espacio en el nombre (por ejemplo "Proton - Experimental"); antes solo encontraba los de nombre sin espacios y podía quedarse con un wine demasiado antiguo.
+- **Generador:** antes de empezar, comprueba si hay espacio para extraer el disco y si la .iso es una copia cifrada, y avisa al instante, sin esperar a que se instalen las herramientas.
+
 ## 27/11/2026 · engine 0.13.5: tela preta com o elemento do Hades e o MLAA ligado
 ### pt
 - **Tela preta com o Hades:** com o "Anti-aliasing do PS3 (MLAA)" ligado, a cena não fica mais preta (só com o HUD) ao atacar com o elemento do Hades. Agora o MLAA pode ficar ligado.
