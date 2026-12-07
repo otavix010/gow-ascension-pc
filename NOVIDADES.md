@@ -4,6 +4,17 @@ O Otavix Launcher mostra este arquivo na página "Novidades" do jogo. Cada atual
 "## <data> · <versão>" e o texto em português (### pt), inglês (### en) e, quando houver, espanhol (### es).
 As mais novas ficam em cima.
 
+## 07/12/2026 · engine 0.13.6: menos engasgos no fim das cargas e ao entrar em áreas novas
+### pt
+- **Fim das cargas:** a travada de 0,2 a 0,4 s logo depois de carregar some a partir da segunda vez que o jogo abre: os efeitos gráficos usados ficam guardados e são preparados em segundo plano na abertura seguinte. A primeira abertura depois de atualizar continua igual.
+- **Áreas novas:** as texturas de uma área recém-carregada são criadas mais rápido, com menos travadas curtas ao entrar nela. O fps medido não muda.
+### en
+- **End of loading:** the 0.2 to 0.4 s hitch right after loading is gone from the second time the game opens: the graphics effects in use are saved and prepared in the background the next time it opens. The first launch after updating is unchanged.
+- **New areas:** textures for a freshly loaded area are created faster, with fewer short hitches when entering it. Measured fps is unchanged.
+### es
+- **Fin de las cargas:** el tirón de 0,2 a 0,4 s justo después de cargar desaparece a partir de la segunda vez que se abre el juego: los efectos gráficos usados quedan guardados y se preparan en segundo plano en la siguiente apertura. La primera apertura después de actualizar sigue igual.
+- **Áreas nuevas:** las texturas de un área recién cargada se crean más rápido, con menos tirones cortos al entrar en ella. Los fps medidos no cambian.
+
 ## 06/12/2026 · gerador: Linux com Proton em pasta com espaço e conferências antes de começar
 ### pt
 - **Linux:** o gerador agora funciona com o Proton da Steam instalado em pasta com espaço no nome (por exemplo "Proton - Experimental"); antes ele só achava os de nome sem espaço e podia cair num wine antigo demais.
