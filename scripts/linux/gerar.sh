@@ -240,7 +240,10 @@ achar_wine() {   # saída: o caminho do wine escolhido; as mensagens vão para o
         if wine_funciona "$w"; then echo "$w"; return; fi
         msg "o wine do $(nome_wine "$w") não rodou aqui; tento o próximo" >&2
         tentados="$tentados, $(nome_wine "$w")"
-        [ -x "$(dirname "$w")/wineserver" ] && WINEPREFIX=$WINEPREFIX "$(dirname "$w")/wineserver" -k >> "$LOG" 2>&1
+        if [ -x "$(dirname "$w")/wineserver" ]; then   # fecha e espera o wineserver dele, para o prefixo poder ser apagado
+            WINEPREFIX=$WINEPREFIX "$(dirname "$w")/wineserver" -k >> "$LOG" 2>&1
+            WINEPREFIX=$WINEPREFIX timeout 30 "$(dirname "$w")/wineserver" -w >> "$LOG" 2>&1
+        fi
         [ -z "${GOWA_WINEPREFIX:-}" ] && rm -rf "$WINEPREFIX"   # um prefixo começado por um wine que não roda
     done < <(wines_ordenados)
     [ "$n" -gt 0 ] && falha "nenhum wine/Proton achado rodou os programas da geração (tentei: ${tentados#, }; detalhes em $LOG). Na Steam, instale o \"Proton Experimental\" (Biblioteca > Ferramentas) ou o GE-Proton e gere de novo; ou defina OTX_WINE com o caminho de um wine que funcione" >&2
