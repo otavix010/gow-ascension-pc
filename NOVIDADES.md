@@ -4,6 +4,14 @@ O Otavix Launcher mostra este arquivo na página "Novidades" do jogo. Cada atual
 "## <data> · <versão>" e o texto em português (### pt), inglês (### en) e, quando houver, espanhol (### es).
 As mais novas ficam em cima.
 
+## 08/12/2026 · gerador: Linux com vários Protons instalados
+### pt
+- **Linux:** com mais de um Proton instalado, o gerador agora prefere o GE-Proton e confere se o Proton escolhido roda antes de usá-lo; se não rodar, passa para o próximo. Antes ele pegava o instalado mais recentemente, e um Proton que não roda fora da Steam (como o Proton-CachyOS) parava a geração no passo 2. Se a geração falhar, a mensagem diz qual Proton foi usado.
+### en
+- **Linux:** with more than one Proton installed, the generator now prefers GE-Proton and checks that the chosen Proton runs before using it; if it doesn't, it moves on to the next one. Before, it took the most recently installed one, and a Proton that doesn't run outside Steam (such as Proton-CachyOS) stopped the generation at step 2. If the generation fails, the message says which Proton was used.
+### es
+- **Linux:** con más de un Proton instalado, el generador ahora prefiere GE-Proton y comprueba que el Proton elegido funcione antes de usarlo; si no funciona, pasa al siguiente. Antes tomaba el instalado más recientemente, y un Proton que no funciona fuera de Steam (como Proton-CachyOS) detenía la generación en el paso 2. Si la generación falla, el mensaje dice qué Proton se usó.
+
 ## 07/12/2026 · engine 0.13.6: menos engasgos no fim das cargas e ao entrar em áreas novas
 ### pt
 - **Fim das cargas:** a travada de 0,2 a 0,4 s logo depois de carregar some a partir da segunda vez que o jogo abre: os efeitos gráficos usados ficam guardados e são preparados em segundo plano na abertura seguinte. A primeira abertura depois de atualizar continua igual.
