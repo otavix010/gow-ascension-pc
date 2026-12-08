@@ -63,7 +63,7 @@ ex() {
     echo "> $*" >> "$LOG"
     local antes; antes=$(wc -l < "$LOG")
     "$@" >> "$LOG" 2>&1 && return 0
-    local quem; quem=$(basename "$1"); [ "$1" = "$WINE" ] && [ -n "${2:-}" ] && quem="$(basename "$2") (pelo wine)"
+    local quem; quem=$(basename "$1"); [ "$1" = "$WINE" ] && [ -n "${2:-}" ] && quem="$(basename "$2") (pelo wine do $(nome_wine "$WINE"))"
     local fim; fim=$(tail -n +$((antes + 1)) "$LOG" | grep -av -e "^\s*$" -e "ld\.so: object .* LD_PRELOAD cannot be preloaded" | tail -12)
     [ -n "$fim" ] && echo "$fim" | sed "s/^/[gerar]   /"
     falha "$quem falhou (veja $LOG)"
@@ -179,6 +179,11 @@ export GOWA_FERR=$F
 #   2. senão, um Proton da Steam (com espaço no nome também): o de wine mais novo, e no empate o build mais novo;
 #   3. senão, o wine do sistema.
 # Só com wine antigo, o gerador para e explica o que instalar (aviso_wine_antigo). O OTX_WINE do usuário vale como está.
+# Report 1609 (07/12, Steam Deck): com o "Proton-CachyOS Latest" mais recente que o GE-Proton11-5 em compatibilitytools.d,
+# o gerador escolhia o CachyOS, e o wine dele, chamado direto, nem abria ("could not load kernel32.dll, status c0000135";
+# o pkg.exe parava no passo 2). Agora, no grupo 1, o GE-Proton vem antes dos outros, e cada candidato passa por um teste
+# (um "cmd /c echo" no prefixo da geração) antes de ser usado: se não roda, o gerador fecha o wineserver dele, refaz o
+# prefixo (o nosso, não o do GOWA_WINEPREFIX) e tenta o próximo da lista. A falha de um programa do wine diz qual Proton foi.
 WINE_MIN=7
 wine_major() { "$1" --version 2>/dev/null | sed -n 's/^wine-\([0-9][0-9]*\).*/\1/p' | head -1; }
 candidatos_wine() {   # "grupo caminho" por linha
@@ -199,23 +204,47 @@ candidatos_wine() {   # "grupo caminho" por linha
     # geração; o jogar (etapa 7) para e explica.
     w=$(command -v wine) && printf '3 %s\n' "$w"
 }
-achar_wine() {
-    [ -n "${OTX_WINE:-}" ] && [ -x "$OTX_WINE" ] && { echo "$OTX_WINE"; return; }
-    local g w m t melhor='' mg=9 mm=-1 mt=0 qualquer=''
+# a pasta do Proton de um wine (três pastas acima de files/bin/wine); para o wine do sistema, o caminho dele
+nome_wine() { local d; d=$(dirname "$(dirname "$(dirname "$1")")"); [ -d "$d/files" ] && basename "$d" || echo "$1"; }
+wines_ordenados() {   # os candidatos na ordem de preferência, um por linha; os de wine antigo vão para o fim
+    local g w m t v sub
     while read -r g w; do
         [ -n "$w" ] || continue
-        qualquer=${qualquer:-$w}
         m=$(wine_major "$w"); m=${m:-0}
-        [ "$m" -ge "$WINE_MIN" ] || continue
+        v=0; [ "$m" -ge "$WINE_MIN" ] || v=1
         # o build: o 1º campo do arquivo version do Proton (data do build); sem ele, a data do arquivo
         t=$(cut -d' ' -f1 "$(dirname "$(dirname "$(dirname "$w")")")/version" 2>/dev/null)
         case "$t" in ''|*[!0-9]*) t=$(stat -c %Y "$w" 2>/dev/null || echo 0) ;; esac
-        [ "$g" = 1 ] && { m=0; t=$(stat -c %Y "$w" 2>/dev/null || echo 0); }   # grupo 1: o mais recente, como antes
-        if [ "$g" -lt "$mg" ] || { [ "$g" -eq "$mg" ] && { [ "$m" -gt "$mm" ] || { [ "$m" -eq "$mm" ] && [ "$t" -gt "$mt" ]; }; }; }; then
-            melhor=$w; mg=$g; mm=$m; mt=$t
+        sub=0
+        if [ "$g" = 1 ]; then   # grupo 1: o GE-Proton antes dos outros; entre eles, o mais recente, como antes
+            m=0; t=$(stat -c %Y "$w" 2>/dev/null || echo 0)
+            case "$(nome_wine "$w")" in GE-Proton*) ;; *) sub=1 ;; esac
         fi
-    done < <(candidatos_wine)
-    echo "${melhor:-$qualquer}"
+        printf '%d %d %d %d %d %s
+' "$v" "$g" "$sub" "$m" "$t" "$w"
+    done < <(candidatos_wine) | sort -k1,1n -k2,2n -k3,3n -k4,4nr -k5,5nr | cut -d' ' -f6-
+}
+# o wine roda um programa dele no prefixo da geração (na primeira vez ele prepara o prefixo, ~1 min)
+wine_funciona() {
+    mkdir -p "$WINEPREFIX"
+    echo "> teste do wine: $1" >> "$LOG"
+    timeout 600 env WINEPREFIX="$WINEPREFIX" WINEDEBUG=-all "$1" cmd.exe /c echo gowa-wine-ok < /dev/null 2>> "$LOG"         | tee -a "$LOG" | grep -q gowa-wine-ok
+}
+achar_wine() {   # saída: o caminho do wine escolhido; as mensagens vão para o stderr e o log
+    [ -n "${OTX_WINE:-}" ] && [ -x "$OTX_WINE" ] && { echo "$OTX_WINE"; return; }
+    local w tentados='' n=0
+    while IFS= read -r w; do
+        [ -n "$w" ] || continue
+        n=$((n + 1))
+        msg "conferindo o wine do $(nome_wine "$w") (na primeira vez ele prepara a pasta dele)" >&2
+        if wine_funciona "$w"; then echo "$w"; return; fi
+        msg "o wine do $(nome_wine "$w") não rodou aqui; tento o próximo" >&2
+        tentados="$tentados, $(nome_wine "$w")"
+        [ -x "$(dirname "$w")/wineserver" ] && WINEPREFIX=$WINEPREFIX "$(dirname "$w")/wineserver" -k >> "$LOG" 2>&1
+        [ -z "${GOWA_WINEPREFIX:-}" ] && rm -rf "$WINEPREFIX"   # um prefixo começado por um wine que não roda
+    done < <(wines_ordenados)
+    [ "$n" -gt 0 ] && falha "nenhum wine/Proton achado rodou os programas da geração (tentei: ${tentados#, }; detalhes em $LOG). Na Steam, instale o \"Proton Experimental\" (Biblioteca > Ferramentas) ou o GE-Proton e gere de novo; ou defina OTX_WINE com o caminho de um wine que funcione" >&2
+    return 0   # nenhum candidato: a mensagem de "nenhum Proton achado" vem logo abaixo
 }
 # o escolhido abaixo do mínimo (não havia outro): para e diz o que foi achado e o que instalar
 aviso_wine_antigo() {
@@ -323,14 +352,15 @@ ferramentas() {
     cd "$R"
 }
 WINE_ESCOLHIDO=${OTX_WINE:-}
-WINE=$(achar_wine)
+WINEPREFIX=${GOWA_WINEPREFIX:-$R/out/wineprefix}
+WINE=$(achar_wine) || exit 1
 [ -n "$WINE" ] || falha 'nenhum Proton achado: na Steam, instale o "Proton Experimental" ou o GE-Proton (ou defina OTX_WINE com o caminho de um wine)'
 [ -n "$WINE_ESCOLHIDO" ] && [ "$WINE_ESCOLHIDO" = "$WINE" ] || aviso_wine_antigo "$WINE"   # o OTX_WINE do usuário vale como está
 etapa 1_ferramentas ferramentas
 PY=$F/venv/bin/python
 export OTX_WINE=$WINE WINEDEBUG=-all WINEPREFIX=${GOWA_WINEPREFIX:-$R/out/wineprefix}
 mkdir -p "$WINEPREFIX"
-msg "wine: $WINE"
+msg "wine: $WINE ($("$WINE" --version 2>/dev/null))"
 # um .exe da engine pelo wine (os caminhos /home/... chegam como Z:\home\...); uma falha para o gerador
 eng() { local p=$1; shift; ( cd "$R/engine" && ex "$WINE" "bin/$p" "$@" < /dev/null ) || exit 1; }   # 1586: entrada padrão válida
 # um zip feito no Windows pode ter os nomes com \ (o pacote da engine): vira pasta; nada sai da pasta de destino
