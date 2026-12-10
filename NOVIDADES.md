@@ -4,6 +4,14 @@ O Otavix Launcher mostra este arquivo na página "Novidades" do jogo. Cada atual
 "## <data> · <versão>" e o texto em português (### pt), inglês (### en) e, quando houver, espanhol (### es).
 As mais novas ficam em cima.
 
+## 10/12/2026 · engine 0.13.7: rastro no fundo da sala do portal
+### pt
+- **Rastro no fundo:** na sala do portal do Desafio de Arquimedes, as engrenagens e o tambor em movimento deixavam um rastro borrado no fundo escuro da cena. O fundo agora é limpo a cada quadro e fica preto, como deve ser.
+### en
+- **Background trails:** in the portal room of the Challenge of Archimedes, the moving gears and drum left a smeared trail on the dark background of the scene. The background is now cleared every frame and stays black, as it should.
+### es
+- **Rastro en el fondo:** en la sala del portal del Desafío de Arquímedes, los engranajes y el tambor en movimiento dejaban un rastro borroso en el fondo oscuro de la escena. Ahora el fondo se limpia en cada fotograma y queda negro, como debe ser.
+
 ## 08/12/2026 · gerador: Linux com vários Protons instalados
 ### pt
 - **Linux:** com mais de um Proton instalado, o gerador agora prefere o GE-Proton e confere se o Proton escolhido roda antes de usá-lo; se não rodar, passa para o próximo. Antes ele pegava o instalado mais recentemente, e um Proton que não roda fora da Steam (como o Proton-CachyOS) parava a geração no passo 2. Se a geração falhar, a mensagem diz qual Proton foi usado.

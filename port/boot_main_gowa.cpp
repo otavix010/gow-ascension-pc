@@ -2852,6 +2852,12 @@ int main(int argc, char** argv)
      * que deixa subir a resolução interna depois. =0 volta ao MLAA. */
     if (!GetEnvironmentVariableA("GOWA_MLAA_BYPASS", NULL, 0))
         SetEnvironmentVariableA("GOWA_MLAA_BYPASS", "1");
+    /* GOWA_LIMPA_COR_ZS=1 (10/12, report 1616): o jogo nunca limpa a cor da cena 0xE10000, só
+     * profundidade/estêncil; na sala do portal do Desafio de Arquimedes nenhum desenho cobre o
+     * fundo e as peças em movimento deixavam rastro. O motor zera a cor junto com essa limpeza
+     * (fundo preto, como no RPCS3). =0 volta ao de antes. Motor 0.13.7+. */
+    if (!GetEnvironmentVariableA("GOWA_LIMPA_COR_ZS", NULL, 0))
+        SetEnvironmentVariableA("GOWA_LIMPA_COR_ZS", "1");
     /* GOWA_MLAA_SKIP (30/10): com o bypass, ninguém lê o que as tarefas do MLAA das SPUs (taskset ELF 0x6C8500)
      * calculam, mas elas seguiam processando o quadro inteiro: ~9% do tempo das SPUs no jogo (fase 1 com 8 threads
      * lógicas). Agora, com o bypass ligado, elas recebem uma imagem de 80 linhas (o mesmo protocolo, quase nada de
