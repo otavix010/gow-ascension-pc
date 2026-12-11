@@ -4,6 +4,17 @@ O Otavix Launcher mostra este arquivo na página "Novidades" do jogo. Cada atual
 "## <data> · <versão>" e o texto em português (### pt), inglês (### en) e, quando houver, espanhol (### es).
 As mais novas ficam em cima.
 
+## 11/12/2026 · gerador: port no cartão SD (Linux) e Visual Studio sem as bibliotecas de depuração (Windows)
+### pt
+- **Linux:** com o port num cartão SD ou num disco externo (/run/media/...), a geração parava no passo 5 com "0/0 imagens" no spu_workloads.exe. O wine dá uma letra própria ao cartão, e alguns caminhos acabavam apontando para uma pasta que não existe. Agora a geração funciona com o port em qualquer lugar.
+- **Windows:** com o Visual Studio sem as bibliotecas de depuração do C++, a compilação (passo 6) parava em "could not open 'msvcrtd.lib'". O port não usa essas bibliotecas, e a conferência do compilador agora também não pede mais por elas.
+### en
+- **Linux:** with the port on an SD card or external drive (/run/media/...), the generation stopped at step 5 with "0/0 images" in spu_workloads.exe. Wine gives the card its own drive letter, and some paths ended up pointing to a folder that doesn't exist. The generation now works with the port anywhere.
+- **Windows:** with Visual Studio missing the C++ debug libraries, the build (step 6) stopped at "could not open 'msvcrtd.lib'". The port doesn't use those libraries, and the compiler check no longer asks for them either.
+### es
+- **Linux:** con el port en una tarjeta SD o en un disco externo (/run/media/...), la generación se detenía en el paso 5 con "0/0 imágenes" en spu_workloads.exe. Wine le da una letra propia a la tarjeta, y algunas rutas terminaban apuntando a una carpeta que no existe. Ahora la generación funciona con el port en cualquier lugar.
+- **Windows:** con Visual Studio sin las bibliotecas de depuración de C++, la compilación (paso 6) se detenía en "could not open 'msvcrtd.lib'". El port no usa esas bibliotecas, y la comprobación del compilador ya no las pide.
+
 ## 10/12/2026 · engine 0.13.7: rastro no fundo da sala do portal
 ### pt
 - **Rastro no fundo:** na sala do portal do Desafio de Arquimedes, as engrenagens e o tambor em movimento deixavam um rastro borrado no fundo escuro da cena. O fundo agora é limpo a cada quadro e fica preto, como deve ser.
