@@ -107,9 +107,12 @@ echo -- o cache do CMake aponta para um ninja que nao existe mais ("%NINJA_CACHE
 del /q "%DIR%\CMakeCache.txt" "%DIR%\build.ninja" 2>nul
 rd /s /q "%DIR%\CMakeFiles" 2>nul
 :configura
+rem Report 1631 (11/12): MSVC com o msvcrt.lib e sem o msvcrtd.lib (so o de depuracao); o teste de compilador do CMake
+rem usa a configuracao Debug (-MDd) e parava em "lld-link: could not open 'msvcrtd.lib'". A build e Release: o teste
+rem tambem (CMAKE_TRY_COMPILE_CONFIGURATION), e as bibliotecas de depuracao deixam de ser necessarias.
 "%CMAKE%" -S "%RAIZ%\port" -B "%DIR%" -G Ninja ^
   "-DCMAKE_MAKE_PROGRAM=%NINJA_F%" ^
-  -DCMAKE_BUILD_TYPE=Release "-DCMAKE_C_COMPILER=%CLANGCL_F%" "-DCMAKE_CXX_COMPILER=%CLANGCL_F%" ^
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_TRY_COMPILE_CONFIGURATION=Release "-DCMAKE_C_COMPILER=%CLANGCL_F%" "-DCMAKE_CXX_COMPILER=%CLANGCL_F%" ^
   "%PGO_MODO%" "%PGO_PERFIL%" "%PY_ARG%" ^
   %OPC_CPU% "-DGOWA_SPU_MARCH=%MARCH%" ^
   -DGOWA_SPU_DAZ=ON "-DGOWA_SPU_RZ=%RZ%" ^
