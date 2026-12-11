@@ -121,7 +121,7 @@ def main():
                 unsup = int(t.split()[0])
         print(f'{nome}  arquivo=0x{s:06X} bytes=0x{n:05X} entrada=0x{entry:05X} funcoes={funcs} sem_traducao={unsup}')
         if funcs == 0:   # report 1437: o tradutor saiu sem erro e sem traduzir nada (todo módulo tem funções)
-            sem_saida(f'{os.path.basename(cmd[0])} {nome}')
+            sem_saida(f'{os.path.basename(comando_lifter()[-1])} {nome}')
         tabela.append((va, n, nome, entry_off))
     if os.path.exists(tmp_elf):
         os.remove(tmp_elf)

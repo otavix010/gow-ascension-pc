@@ -364,8 +364,11 @@ PY=$F/venv/bin/python
 export OTX_WINE=$WINE WINEDEBUG=-all WINEPREFIX=${GOWA_WINEPREFIX:-$R/out/wineprefix}
 mkdir -p "$WINEPREFIX"
 msg "wine: $WINE ($("$WINE" --version 2>/dev/null))"
-# um .exe da engine pelo wine (os caminhos /home/... chegam como Z:\home\...); uma falha para o gerador
-eng() { local p=$1; shift; ( cd "$R/engine" && ex "$WINE" "bin/$p" "$@" < /dev/null ) || exit 1; }   # 1586: entrada padrão válida
+# um .exe da engine pelo wine; uma falha para o gerador. Report 1629 (port no cartão SD, /run/media/...): o wine dá
+# uma letra (D:) à mídia removível, e com a pasta atual nela os caminhos /run/media/... viravam D:\run\media\... (que
+# não existe; o spu_workloads.exe registrava 0/0 imagens). Rodando da raiz (/ = Z:\), um caminho absoluto chega
+# sempre como Z:\..., esteja o port onde estiver; os caminhos passados aqui são todos absolutos (do $R).
+eng() { local p=$1; shift; ( cd / && ex "$WINE" "$R/engine/bin/$p" "$@" < /dev/null ) || exit 1; }   # 1586: entrada padrão válida
 # um zip feito no Windows pode ter os nomes com \ (o pacote da engine): vira pasta; nada sai da pasta de destino
 extrair_zip() {
     python3 - "$1" "$2" <<'EOF'

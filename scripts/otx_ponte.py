@@ -19,14 +19,16 @@ PONTE = os.environ.get('OTX_SPU_PONTE') or os.path.join(_BIN, 'spu_ponte.exe')
 
 def _exe(caminho):
     """um .exe da engine: direto no Windows; no Linux, pelo wine de OTX_WINE (o gerar do Linux define). O wine
-    roda na pasta atual, que fica no drive Z:, então os caminhos /home/... chegam ao exe como Z:\\home\\..."""
+    roda a partir da raiz (/ = Z:\\), para os caminhos absolutos /home/... ou /run/media/... chegarem ao exe como
+    Z:\\...: com a pasta atual num cartão SD, o wine a põe numa letra própria (D:) e /run/media/... virava
+    D:\\run\\media\\... (report 1629). Os caminhos que os tradutores passam são todos absolutos."""
     if os.name == 'nt':
         return [caminho]
     wine = os.environ.get('OTX_WINE')
     if not wine:
         raise RuntimeError(f'{os.path.basename(caminho)} é um programa de Windows: no Linux, OTX_WINE precisa '
                            'apontar para o wine (o gerar do Linux define)')
-    return [wine, caminho]
+    return ['/bin/sh', '-c', 'cd / && exec "$0" "$@"', wine, os.path.abspath(caminho)]
 
 
 def comando_lifter():
