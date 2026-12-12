@@ -109,6 +109,15 @@ prerequisitos() {
     if [ -n "$DISCO" ] && [ -f "$DISCO" ] && ! command -v bsdtar >/dev/null 2>&1; then
         falha 'para abrir o arquivo do jogo (.iso/.7z/.zip/.rar) é preciso o bsdtar (pacote libarchive); ou extraia o arquivo e escolha a pasta'
     fi
+    # report 1634 (12/12): uma .iso do Ubuntu escolhida por engano só ouvia "pouco espaço". Antes do espaço, o arquivo é
+    # listado (o bsdtar só lê o índice): sem PS3_GAME e sem uma .iso dentro, não é o disco do jogo. Se o bsdtar não
+    # consegue listar, segue como antes (o mesmo do gerar.ps1).
+    if [ -n "$DISCO" ] && [ -f "$DISCO" ] && [ -z "$(ls -A "$R/disco" 2>/dev/null)" ]; then
+        local lista; lista=$(bsdtar -tf "$DISCO" 2>/dev/null | head -n 200000)
+        if [ -n "$lista" ] && ! printf '%s\n' "$lista" | grep -qiE '(^|/)PS3_GAME(/|$)|\.iso$'; then
+            falha "o arquivo escolhido não é o disco do God of War: Ascension: dentro de $DISCO não há a pasta PS3_GAME (ele começa com: $(printf '%s\n' "$lista" | head -n 4 | tr '\n' ' ')). Escolha de novo a cópia do disco (BCUS98232, BCES01741 ou BCES01742): a pasta com PS3_GAME ou o arquivo .iso decriptado, .7z, .zip ou .rar"
+        fi
+    fi
     # reports 1590-1595 (06/12): a falta de espaço para extrair o arquivo do disco e a .iso criptografada (Redump) só
     # paravam a geração na etapa 2_jogo; agora as duas são conferidas aqui (o mesmo do gerar.ps1). Uma .iso é lida
     # direto (ISO 9660: o sistema de arquivos de um disco de PS3 não é cifrado nem nas cópias criptografadas, o conteúdo

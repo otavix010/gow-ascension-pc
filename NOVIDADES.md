@@ -4,6 +4,14 @@ O Otavix Launcher mostra este arquivo na página "Novidades" do jogo. Cada atual
 "## <data> · <versão>" e o texto em português (### pt), inglês (### en) e, quando houver, espanhol (### es).
 As mais novas ficam em cima.
 
+## 12/12/2026 · gerador: recusa logo um arquivo que não é o disco do jogo
+### pt
+- **Windows e Linux:** ao escolher por engano um arquivo que não é o disco do jogo (por exemplo, a .iso de instalação de um sistema), o gerador só avisava "pouco espaço para extrair". Agora ele confere o conteúdo do arquivo antes e diz na hora que ali não há a pasta PS3_GAME, mostrando o que tem dentro.
+### en
+- **Windows and Linux:** when a file that isn't the game disc was picked by mistake (for example, an operating system's install .iso), the generator only said "not enough space to extract". It now checks the file's contents first and says right away that there is no PS3_GAME folder in it, showing what's inside.
+### es
+- **Windows y Linux:** al elegir por error un archivo que no es el disco del juego (por ejemplo, la .iso de instalación de un sistema), el generador solo avisaba "poco espacio para extraer". Ahora revisa primero el contenido del archivo y dice en el momento que ahí no está la carpeta PS3_GAME, mostrando lo que hay dentro.
+
 ## 11/12/2026 · gerador: port no cartão SD (Linux) e Visual Studio sem as bibliotecas de depuração (Windows)
 ### pt
 - **Linux:** com o port num cartão SD ou num disco externo (/run/media/...), a geração parava no passo 5 com "0/0 imagens" no spu_workloads.exe. O wine dá uma letra própria ao cartão, e alguns caminhos acabavam apontando para uma pasta que não existe. Agora a geração funciona com o port em qualquer lugar.

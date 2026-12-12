@@ -1119,6 +1119,22 @@ function Texto-Digital([string]$id) {
      "es la versión digital de PSN de God of War: Ascension ($id), que el port no admite: solo funciona con las " +
      'versiones en disco, BCUS98232 (EE. UU.) y BCES01741 o BCES01742 (Europa).')
 }
+# Report 1634 (12/12): o jogador escolheu a .iso de instalação do Ubuntu e só ouviu "pouco espaço para extrair", porque
+# a checagem de espaço vinha antes de qualquer olhada no conteúdo. Agora o arquivo é listado antes (o tar só lê o
+# índice, sem extrair): sem PS3_GAME e sem uma .iso dentro, não é o disco do jogo. Se o tar não consegue listar (uma
+# .iso que só abre montando, um .7z com senha), segue como antes e a extração diz o que houve.
+function Conferir-Conteudo-Arquivo([string]$d) {
+    $lista = @(SemExcecao { & "$env:SystemRoot\System32\tar.exe" -tf $d 2>$null })
+    if ($LASTEXITCODE -ne 0 -or $lista.Count -eq 0) { return }
+    if (@($lista | Where-Object { $_ -match '(^|[/\\])PS3_GAME([/\\]|$)' -or $_ -match '\.iso$' }).Count -gt 0) { return }
+    $exemplo = (@($lista | Select-Object -First 4) -join ', ')
+    throw ("o arquivo escolhido não é o disco do God of War: Ascension: dentro de $d não há a pasta PS3_GAME (ele " +
+           "começa com: $exemplo). No launcher, clique em `"Escolher o disco de novo`" e escolha a cópia do disco " +
+           '(BCUS98232, BCES01741 ou BCES01742): a pasta com PS3_GAME ou o arquivo .iso decriptado, .7z, .zip ou .rar. | ' +
+           'EN: the chosen file is not the God of War: Ascension disc (there is no PS3_GAME folder inside). Pick the disc ' +
+           'copy again in the launcher. | ES: el archivo elegido no es el disco de God of War: Ascension (no tiene la ' +
+           'carpeta PS3_GAME). Elige de nuevo la copia del disco en el launcher.')
+}
 function Achar-Disco([string]$d) {
     # report 818: o disco salvo está num drive que não está conectado agora (HD externo, pendrive, drive virtual)
     $q = if ($d -match '^([A-Za-z]:)') { $Matches[1] } else { $null }
@@ -1160,6 +1176,7 @@ function Achar-Disco([string]$d) {
             $achou = $null
         }
         if (-not $achou) {
+            Conferir-Conteudo-Arquivo $d
             $precisa = [math]::Max(36GB, (Get-Item -LiteralPath $d).Length * 1.1)
             $livre = (Get-PSDrive -Name $R.Substring(0, 1)).Free
             if ($livre -lt $precisa) {
