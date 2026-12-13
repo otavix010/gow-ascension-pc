@@ -872,6 +872,11 @@ export WINEDEBUG=-all WINEDLLOVERRIDES="d3d12,d3d12core,dxgi=n,b;d3dcompiler_47=
 export PS3_VFS_ROOT=\$(z "\$R/vfs") PS3_LIBSRE_IMAGE=\$(z "\$R/fw/lle/libsre_image.bin")
 export PS3_SAVE_ROOT=\${PS3_SAVE_ROOT:-\$(z "\$R/saves")} GOWA_CACHE_DIR=\${GOWA_CACHE_DIR:-\$(z "\$R/cache")}
 mkdir -p "\$R/saves" "\$R/cache" "\$R/out"
+# report 1620 (09/12): no modo jogo do Steam Deck (gamescope) a tela ficava preta com o jogo rodando. A tela cheia
+# do jogo põe uma janela preta do tamanho do monitor atrás da dele (as faixas), e o gamescope mostra essa janela no
+# lugar do jogo. O gamescope já ajusta a janela à tela: dentro dele o jogo fica sempre em janela (vale também para a
+# opção do launcher, que chega pelo ambiente ou pelo gowa_opcoes.txt)
+if [ -n "\${GAMESCOPE_WAYLAND_DISPLAY:-}" ] || [ "\${XDG_CURRENT_DESKTOP:-}" = gamescope ]; then export GOWA_TELA_CHEIA=0; fi
 # idioma: o wine informa ao jogo o idioma do LANG do processo, que muda conforme quem abre o jogo (modo jogo da Steam,
 # launcher, terminal) -- e o jogo grava no save o idioma que recebeu. Sem PS3_IDIOMA escolhido (no ambiente ou no
 # gowa_opcoes.txt do launcher; "auto" não conta), decide aqui: no SteamOS, o idioma da Steam; fora dele, o
@@ -895,6 +900,8 @@ EOF
 grep -qF "W=\${OTX_WINE:-$WINE}" "$R/jogar.sh" 2>/dev/null || rm -f "$OUT/7_jogar.ok"
 # um jogar.sh de antes da atualização do prefixo pelo Proton (otx_proton) também se refaz
 grep -qF otx_proton "$R/jogar.sh" 2>/dev/null || rm -f "$OUT/7_jogar.ok"
+# e um de antes da janela no gamescope (report 1620)
+grep -qF GAMESCOPE_WAYLAND_DISPLAY "$R/jogar.sh" 2>/dev/null || rm -f "$OUT/7_jogar.ok"
 etapa 7_jogar jogar
 
 # ---------------------------------------------------------------------------- shaders pré-compilados (opcional)

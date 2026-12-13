@@ -4,6 +4,17 @@ O Otavix Launcher mostra este arquivo na página "Novidades" do jogo. Cada atual
 "## <data> · <versão>" e o texto em português (### pt), inglês (### en) e, quando houver, espanhol (### es).
 As mais novas ficam em cima.
 
+## 13/12/2026 · Steam Deck: tela preta no modo jogo com a tela cheia
+### pt
+- **Linux (Steam Deck e modo jogo do SteamOS):** com a opção de tela cheia ligada, o jogo rodava, mas a tela ficava preta no modo jogo. A tela cheia cria uma janela preta atrás do jogo para as faixas laterais, e o modo jogo mostrava essa janela no lugar do jogo. Como o modo jogo já ajusta o jogo à tela, agora o jogo fica sempre em janela dentro dele. No modo desktop e no Windows, nada muda.
+- **Windows e Linux:** quando o jogo está numa pasta que o sistema não deixa ler (antivírus, Acesso controlado a pastas, permissão), o gerador dizia que a pasta estava vazia. Agora ele diz que a leitura foi negada e o que conferir.
+### en
+- **Linux (Steam Deck and SteamOS Game Mode):** with the fullscreen option on, the game ran but the screen stayed black in Game Mode. Fullscreen puts a black window behind the game for the side bars, and Game Mode showed that window instead of the game. Since Game Mode already fits the game to the screen, the game now always stays windowed there. Nothing changes in Desktop Mode or on Windows.
+- **Windows and Linux:** when the game is in a folder the system won't let us read (antivirus, Controlled folder access, permissions), the generator said the folder was empty. It now says reading was denied and what to check.
+### es
+- **Linux (Steam Deck y modo juego de SteamOS):** con la opción de pantalla completa activada, el juego funcionaba, pero la pantalla quedaba negra en el modo juego. La pantalla completa pone una ventana negra detrás del juego para las franjas laterales, y el modo juego mostraba esa ventana en lugar del juego. Como el modo juego ya ajusta el juego a la pantalla, ahora el juego siempre queda en ventana dentro de él. En el modo escritorio y en Windows no cambia nada.
+- **Windows y Linux:** cuando el juego está en una carpeta que el sistema no deja leer (antivirus, Acceso controlado a carpetas, permisos), el generador decía que la carpeta estaba vacía. Ahora dice que se negó la lectura y qué revisar.
+
 ## 12/12/2026 · gerador: recusa logo um arquivo que não é o disco do jogo
 ### pt
 - **Windows e Linux:** ao escolher por engano um arquivo que não é o disco do jogo (por exemplo, a .iso de instalação de um sistema), o gerador só avisava "pouco espaço para extrair". Agora ele confere o conteúdo do arquivo antes e diz na hora que ali não há a pasta PS3_GAME, mostrando o que tem dentro.
