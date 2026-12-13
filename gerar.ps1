@@ -1070,14 +1070,22 @@ function Arquivo-Do-Disco([string]$d, [int]$prof = 3) {
 # pasta de sistema de uma raiz de drive
 function Listar-Pasta([string]$d) {
     $raizPort = [IO.Path]::GetFullPath($R).TrimEnd('\')
-    $dentro = @(Get-ChildItem -LiteralPath $d -Force -ErrorAction SilentlyContinue |
+    # report 1639 (13/12): "nada" também aparecia quando o Windows NEGAVA a leitura da pasta (antivírus, Acesso
+    # controlado a pastas, permissão): o erro sumia no SilentlyContinue e a pasta parecia vazia
+    $errosLeitura = $null
+    $dentro = @(Get-ChildItem -LiteralPath $d -Force -ErrorAction SilentlyContinue -ErrorVariable errosLeitura |
                 Where-Object { $_.Name -notin @('$RECYCLE.BIN', 'System Volume Information') -and
                                $_.FullName.TrimEnd('\') -ine $raizPort } | Select-Object -First 8 | ForEach-Object {
         if ($_.PSIsContainer) {
             $sub = @(Get-ChildItem -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue | Select-Object -First 4 | ForEach-Object Name)
             "$($_.Name)\ [$(if ($sub) { $sub -join ', ' } else { 'vazia' })]"
         } else { "$($_.Name) ($([math]::Round($_.Length / 1MB)) MB)" } })
-    if ($dentro) { $dentro -join ', ' } else { 'nada' }
+    if ($dentro) { $dentro -join ', ' }
+    elseif ($errosLeitura) {
+        "nada que eu consiga ler: o Windows negou a leitura dessa pasta ($($errosLeitura[0].Exception.Message.Trim().TrimEnd('.'))). " +
+        'Confira se o antivírus ou o Acesso controlado a pastas do Windows está bloqueando o launcher, ou copie o jogo para outra pasta'
+    }
+    else { 'nada, a pasta está vazia' }
 }
 # o disco também pode vir compactado: extrai uma vez para disco\ (o tar do Windows lê 7z, zip, rar e iso)
 # Report 1464 (24/11): a versão digital da PSN (NPUA80918 nos EUA; NPEA, NPJA... nas outras regiões) não tem PS3_GAME:

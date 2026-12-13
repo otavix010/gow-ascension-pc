@@ -538,7 +538,14 @@ achar_disco() {
     local partes; partes=$(find "$d" -maxdepth 4 -type f \( -iname '*.part1.rar' -o -iname '*.part01.rar' -o -iname '*.r00' \) | head -1)
     local np; np=$(versao_digital "$d") && falha "$(texto_digital "$np")"
     [ -n "$partes" ] && falha "lá dentro há um arquivo dividido em partes ($(basename "$partes")): extraia-o com o 7-Zip/unrar numa pasta e escolha essa pasta"
-    falha "não achei o jogo (PS3_GAME com USRDIR) em $d (dentro dela há: $(ls -A "$d" 2>/dev/null | head -6 | tr '\n' ',' | sed 's/,$//; s/,/, /g')). Escolha o arquivo do jogo (.iso, .7z, .zip ou .rar) ou a pasta onde ele foi extraído."
+    # report 1639 (13/12): pasta que não dá para ler (permissão) não pode parecer vazia
+    local dentro erro
+    if ! erro=$(ls -A "$d" 2>&1 >/dev/null) || [ -n "$erro" ]; then
+        dentro="nada que eu consiga ler: o sistema negou a leitura dessa pasta (${erro:-sem permissão}). Confira as permissões dela ou copie o jogo para outra pasta"
+    else
+        dentro=$(ls -A "$d" | head -6 | tr '\n' ',' | sed 's/,$//; s/,/, /g'); dentro=${dentro:-nada, a pasta está vazia}
+    fi
+    falha "não achei o jogo (PS3_GAME com USRDIR) em $d (dentro dela há: $dentro). Escolha o arquivo do jogo (.iso, .7z, .zip ou .rar) ou a pasta onde ele foi extraído."
 }
 # um valor do PARAM.SFO (sfo <arquivo> <chave>); sai 1 sem o arquivo ou sem a chave
 sfo() {
