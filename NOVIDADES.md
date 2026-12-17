@@ -4,6 +4,14 @@ O Otavix Launcher mostra este arquivo na página "Novidades" do jogo. Cada atual
 "## <data> · <versão>" e o texto em português (### pt), inglês (### en) e, quando houver, espanhol (### es).
 As mais novas ficam em cima.
 
+## 16/12/2026 · gerador: download travado não prende mais a geração
+### pt
+- **Windows e Linux:** quando um download do gerador travava no meio (o FFmpeg, por exemplo), a geração ficava parada para sempre sem dar erro. Agora, se a velocidade fica abaixo de 20 KB/s por mais de 1 minuto, o gerador tenta de novo e, se continuar travado, no Windows passa para a fonte de reserva do FFmpeg; no Linux, para com uma mensagem que explica o que houve.
+### en
+- **Windows and Linux:** when a generator download stalled midway (FFmpeg, for example), the generation sat there forever without an error. Now, if the speed stays below 20 KB/s for more than 1 minute, the generator tries again and, if it is still stuck, switches to the backup source for FFmpeg on Windows; on Linux, it stops with a message that explains what happened.
+### es
+- **Windows y Linux:** cuando una descarga del generador se trababa a mitad de camino (el FFmpeg, por ejemplo), la generación se quedaba parada para siempre sin dar error. Ahora, si la velocidad queda por debajo de 20 KB/s por más de 1 minuto, el generador lo intenta de nuevo y, si sigue trabado, en Windows pasa a la fuente de respaldo del FFmpeg; en Linux, se detiene con un mensaje que explica lo que pasó.
+
 ## 13/12/2026 · Steam Deck: tela preta no modo jogo com a tela cheia
 ### pt
 - **Linux (Steam Deck e modo jogo do SteamOS):** com a opção de tela cheia ligada, o jogo rodava, mas a tela ficava preta no modo jogo. A tela cheia cria uma janela preta atrás do jogo para as faixas laterais, e o modo jogo mostrava essa janela no lugar do jogo. Como o modo jogo já ajusta o jogo à tela, agora o jogo fica sempre em janela dentro dele. No modo desktop e no Windows, nada muda.

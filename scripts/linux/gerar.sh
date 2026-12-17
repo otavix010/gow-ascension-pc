@@ -71,8 +71,12 @@ ex() {
 baixar() {   # url destino: retoma quedas (como o Baixar do gerar.ps1)
     local i
     for i in 1 2 3 4; do
-        curl -L --fail --retry 5 --retry-all-errors --retry-delay 3 -C - -o "$2" "$1" >> "$LOG" 2>&1 && return 0
-        [ $? -eq 33 ] && rm -f "$2"
+        # report 1641: abaixo de 20 KB/s por 1 minuto (conexão travada) o curl desiste em vez de esperar para sempre
+        # (o --retry já repete o parado/lento; se ainda assim deu 28, o servidor segue travado e não adianta insistir)
+        curl -L --fail --retry 5 --retry-all-errors --retry-delay 3 --speed-limit 20480 --speed-time 60 -C - -o "$2" "$1" >> "$LOG" 2>&1 && return 0
+        local cod=$?
+        [ $cod -eq 28 ] && { msg 'o download ficou parado ou abaixo de 20 KB/s por mais de 1 minuto, mesmo tentando de novo'; return 1; }
+        [ $cod -eq 33 ] && rm -f "$2"
         msg "o download caiu; tentando de novo ($i)"
     done
     return 1

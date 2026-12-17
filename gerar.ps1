@@ -334,7 +334,10 @@ if (-not $Firmware) { $Firmware = 'auto' }
 function Curl-Com-Progresso([string]$exe, [string]$url, [string]$part, [string]$extra) {
     $si = New-Object Diagnostics.ProcessStartInfo
     $si.FileName = $exe
-    $si.Arguments = "-L --fail --retry 3 --silent --show-error $extra -o `"$part`" `"$url`""
+    # report 1641 (14/12): o download do FFmpeg parou em 2 MB e o curl ficou esperando para sempre (sem limite de
+    # tempo, a conexão travada nunca dava erro). Abaixo de 20 KB/s por 1 minuto ele desiste (curl 28), o --retry
+    # repete e, se o servidor continuar travado (~4 min), quem chamou passa para a fonte de reserva
+    $si.Arguments = "-L --fail --retry 3 --speed-limit 20480 --speed-time 60 --silent --show-error $extra -o `"$part`" `"$url`""
     $si.UseShellExecute = $false; $si.CreateNoWindow = $true; $si.RedirectStandardError = $true
     $p = [Diagnostics.Process]::Start($si)
     $err = $p.StandardError.ReadToEndAsync()
@@ -369,15 +372,24 @@ function Baixar([string]$url, [string]$destino) {
             # reports 1057 e 1061 (10/11): conexão cortada no meio (curl 56) ou resposta vazia (curl 52), comuns em
             # redes que derrubam conexões longas; o --retry do curl não repete esses. Até 3 tentativas a mais, com
             # espera crescente, continuando de onde parou (-C -), antes do download pelo PowerShell.
-            for ($t = 1; $t -le 3 -and $cod -in 7, 18, 28, 52, 55, 56; $t++) {
+            # (o 28, parado ou lento demais, não entra aqui: o --retry do próprio curl já o repete 3 vezes, ~4 min)
+            for ($t = 1; $t -le 3 -and $cod -in 7, 18, 52, 55, 56; $t++) {
                 Msg "a conexão caiu no download (curl $cod); tentando de novo em $(5 * $t) s ($t de 3)"
                 Start-Sleep -Seconds (5 * $t)
                 $cod = Curl-Com-Progresso $curl.Source $url $part '-C - --retry-all-errors --retry-delay 3'
                 if ($cod -eq 33) { Remove-Item $part -ErrorAction SilentlyContinue; $cod = Curl-Com-Progresso $curl.Source $url $part '--retry-all-errors --retry-delay 3' }
             }
+            # report 1641: travado ou lento demais mesmo depois das tentativas do curl. O download pelo PowerShell não
+            # tem limite de tempo e ficaria parado no mesmo servidor: a falha volta para quem chamou (o FFmpeg passa
+            # para o GitHub; os shaders seguem sem o pacote)
             if ($cod -ne 0) { $erroCurl = "curl $cod" }
         } catch {
+            $cod = $null
             $erroCurl = "o curl.exe não pôde rodar: $($_.Exception.Message)"
+        }
+        if ($cod -eq 28) {
+            Remove-Item $part -ErrorAction SilentlyContinue
+            throw "o download de $url ficou parado ou abaixo de 20 KB/s por mais de 1 minuto, mesmo tentando de novo (curl 28)"
         }
     }
     if (-not $curl -or $erroCurl) {
