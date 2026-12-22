@@ -3292,6 +3292,19 @@ int main(int argc, char** argv)
                         if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
                     }
                     if (!motivo) continue;
+                    /* report 1677 (22/12): o TPPS.PSARC do disco é um pacote vazio de 121 bytes; com o update 1.04
+                     * instalado o jogo abre só o do update (/dev_hdd0), e um ruim no disco não faz falta */
+                    if (!strcmp(linha, "USRDIR/TPPS.PSARC")) {
+                        char hdd[MAX_PATH] = {0}, upd[1400];
+                        const DWORD nh = GetEnvironmentVariableA("PS3_HDD0_ROOT", hdd, MAX_PATH);
+                        const char* idu = cellGame_get_title_id();
+                        snprintf(upd, sizeof upd, "%s/game/%s/USRDIR/TPPS.PSARC",
+                                 nh && nh < MAX_PATH ? hdd : ppu_vfs_root, idu ? idu : "");
+                        if (GetFileAttributesA(upd) != INVALID_FILE_ATTRIBUTES) {
+                            fprintf(stderr, "[disco] %s: %ls (sem efeito: o jogo usa o do update)\n", alvo, motivo);
+                            continue;
+                        }
+                    }
                     fprintf(stderr, "[disco] %s: %ls\n", alvo, motivo);
                     if (++nruins <= 6 && nr < sizeof ruins / sizeof ruins[0] - 200)
                         nr += swprintf(ruins + nr, sizeof ruins / sizeof ruins[0] - nr, L"  %hs (%ls)\n", linha, motivo);
@@ -3299,7 +3312,7 @@ int main(int argc, char** argv)
                 fclose(fl);
                 if (nruins) {
                     fflush(stderr);
-                    wchar_t msg[3200];
+                    wchar_t msg[3800];
                     swprintf(msg, sizeof msg / sizeof msg[0],
                              L"A cópia do disco do God of War: Ascension está incompleta (%d arquivo(s)):\n%ls%ls\n"
                              L"Sem eles o jogo fica com a tela preta e fecha. Extraia ou copie o disco de novo (confira o "
@@ -3307,7 +3320,10 @@ int main(int argc, char** argv)
                              L"dispositivo\") e, no Otavix Launcher, clique em \"Escolher o disco de novo\".\n\n"
                              L"The God of War: Ascension disc copy is incomplete (files above). Without them the game "
                              L"stays on a black screen and closes. Extract or copy the disc again and, in the Otavix "
-                             L"Launcher, click \"Pick the disc again\".\n\n(%hs/PS3_GAME)",
+                             L"Launcher, click \"Pick the disc again\".\n\n"
+                             L"La copia del disco de God of War: Ascension está incompleta (archivos de arriba). Sin "
+                             L"ellos el juego se queda en negro y se cierra. Extrae o copia el disco de nuevo y, en el "
+                             L"Otavix Launcher, pulsa \"Elegir el disco de nuevo\".\n\n(%hs/PS3_GAME)",
                              nruins, ruins, nruins > 6 ? L"  ...\n" : L"", ppu_vfs_root);
                     MessageBoxW(NULL, msg, L"God of War: Ascension", MB_ICONERROR | MB_OK | MB_SETFOREGROUND);
                     ExitProcess(5);

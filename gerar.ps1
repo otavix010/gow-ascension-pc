@@ -1691,10 +1691,13 @@ function Conferir-Arquivos([string]$pg) {
     if (-not $VERSOES[$script:TITULO].lista) { return }
     $lista = Join-Path $R $VERSOES[$script:TITULO].lista
     if (-not (Test-Path -LiteralPath $lista)) { return }
-    $ruins = @()
+    $ruins = @(); $psarcRuins = @()
     foreach ($linha in [IO.File]::ReadAllLines($lista)) {
         $nome, $tam = $linha -split "`t"
         if (-not $nome) { continue }
+        # Report 1677 (22/12): o TPPS.PSARC do disco é um pacote vazio de 121 bytes; o jogo abre o do update 1.04, que o
+        # gerador sempre instala. Ruim ou ausente na cópia, ele não faz falta.
+        if ($nome -eq 'USRDIR/TPPS.PSARC') { continue }
         $alvo = Join-Path $pg ($nome -replace '/', '\')
         $f = Get-Item -LiteralPath $alvo -Force -ErrorAction SilentlyContinue
         # Reports 161, 162, 163, 166, 174 e 177 (28/10): cópia tirada do PS3 para um pendrive FAT32 (sem arquivos de
@@ -1715,6 +1718,13 @@ function Conferir-Arquivos([string]$pg) {
             $f = Get-Item -LiteralPath $alvo -Force -ErrorAction SilentlyContinue
         }
         if (-not $f) { $ruins += "$nome (falta)" }
+        elseif ($f.Length -eq [int64]$tam -and $nome -like '*.PSARC' -and $nome -notmatch '/(GAME|SHELL)\.PSARC$') {
+            # report 1677: o jogo confere os 4 primeiros bytes de todo .PSARC ao abrir (código 5); a geração só olhava os
+            # do GAME e do SHELL (cópia criptografada, mais abaixo) e o jogador só descobria depois de gerar tudo
+            $cab = New-Object byte[] 4; $lidos = 0
+            try { $fs = [IO.File]::OpenRead($alvo); try { $lidos = $fs.Read($cab, 0, 4) } finally { $fs.Dispose() } } catch { continue }
+            if ($lidos -eq 4 -and [Text.Encoding]::ASCII.GetString($cab) -ne 'PSAR') { $psarcRuins += "$nome (conteúdo errado)" }
+        }
         elseif ($f.Length -ne [int64]$tam) { $ruins += ("{0} ({1}, devia ter {2})" -f $nome, (Tamanho $f.Length), (Tamanho ([int64]$tam))) }
     }
     # Reports 1026-1029, 1033, 1036, 1037, 1043, 1045 (09/11): vários jogadores com a MESMA cópia, GAME.PSARC com
@@ -1762,6 +1772,12 @@ function Conferir-Arquivos([string]$pg) {
                    'tirada do seu PS3 ou do RPCS3, ou uma .iso decriptada. No launcher, clique em "Escolher o disco de ' +
                    'novo" e escolha essa cópia.')
         }
+    }
+    if ($psarcRuins) {
+        throw ("a sua cópia do jogo tem $($psarcRuins.Count) arquivo(s) com o conteúdo errado: " +
+               (($psarcRuins | Select-Object -First 6) -join '; ') + $(if ($psarcRuins.Count -gt 6) { '; ...' }) + ". " +
+               "Com eles o jogo abre e fecha sozinho. Extraia ou copie o jogo de novo e, no launcher, clique em " +
+               '"Escolher o disco de novo".')
     }
 }
 function Extrair-Pkg([string]$pkg) {

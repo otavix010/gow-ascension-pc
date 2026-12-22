@@ -4,6 +4,20 @@ O Otavix Launcher mostra este arquivo na página "Novidades" do jogo. Cada atual
 "## <data> · <versão>" e o texto em português (### pt), inglês (### en) e, quando houver, espanhol (### es).
 As mais novas ficam em cima.
 
+## 22/12/2026 · gerador: ferramentas que sumiram no Linux e cópia do disco com o TPPS.PSARC ruim
+### pt
+- **Linux:** com o port levado para outro usuário ou sistema, a geração parava em "venv/bin/python: Arquivo ou diretório inexistente" em toda tentativa. Agora o gerador confere se as ferramentas ainda estão lá e refaz só o que falta; se a pasta do disco mudou de lugar, ele a liga de novo.
+- **Windows e Linux:** o jogo recusava abrir (código 5) quando o TPPS.PSARC do disco vinha ruim ou faltando. Esse arquivo não é usado com o update 1.04, e agora o jogo abre normalmente.
+- **Windows e Linux:** o gerador confere os outros pacotes do disco antes de começar e avisa na hora se algum está com o conteúdo errado.
+### en
+- **Linux:** when the port was moved to another user or system, the generation stopped at "venv/bin/python: No such file or directory" on every try. The generator now checks that its tools are still there and remakes only what is missing; if the disc folder moved, it links it again.
+- **Windows and Linux:** the game refused to open (code 5) when the disc's TPPS.PSARC was bad or missing. That file isn't used with the 1.04 update, and the game now opens normally.
+- **Windows and Linux:** the generator checks the disc's other packages before it starts and says right away if one has the wrong content.
+### es
+- **Linux:** al llevar el port a otro usuario o sistema, la generación se detenía en "venv/bin/python: No existe el archivo o el directorio" en cada intento. Ahora el generador comprueba que sus herramientas sigan ahí y rehace solo lo que falta; si la carpeta del disco cambió de lugar, la enlaza de nuevo.
+- **Windows y Linux:** el juego se negaba a abrir (código 5) cuando el TPPS.PSARC del disco estaba dañado o faltaba. Ese archivo no se usa con la actualización 1.04, y ahora el juego abre normalmente.
+- **Windows y Linux:** el generador comprueba los demás paquetes del disco antes de empezar y avisa enseguida si alguno tiene el contenido incorrecto.
+
 ## 16/12/2026 · gerador: download travado não prende mais a geração
 ### pt
 - **Windows e Linux:** quando um download do gerador travava no meio (o FFmpeg, por exemplo), a geração ficava parada para sempre sem dar erro. Agora, se a velocidade fica abaixo de 20 KB/s por mais de 1 minuto, o gerador tenta de novo e, se continuar travado, no Windows passa para a fonte de reserva do FFmpeg; no Linux, para com uma mensagem que explica o que houve.

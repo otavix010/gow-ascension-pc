@@ -362,16 +362,41 @@ ferramentas() {
             falha "o lld-link precisa de: ${faltam}(instale o libxml2 2.9 a 2.13 da sua distro, ou abra a Steam uma vez e gere de novo)"
         fi
     fi
+    # report 1668: o python do sistema mudou de versão ou a pasta pessoal mudou de nome, e o venv ficou sem o python dele
+    # ou sem o pycryptodome: o que não importa o Crypto é refeito do zero (o pip pelo python -m: o script pip guarda o
+    # caminho antigo). Dentro da trava: a pasta é a mesma para os outros ports
+    if ! venv/bin/python -c 'import Crypto' 2>/dev/null; then
+        rm -rf venv
+        python3 -m venv venv >> "$LOG" 2>&1 || falha 'python3 -m venv falhou (instale o python3 com venv)'
+        venv/bin/python -m pip install -q pycryptodome >> "$LOG" 2>&1 || falha 'o pycryptodome não instalou'
+    fi
     exec 9>&-
-    [ -x venv/bin/python ] || python3 -m venv venv || falha 'python3 -m venv falhou (instale o python3 com venv)'
-    venv/bin/python -c 'import Crypto' 2>/dev/null || venv/bin/pip install -q pycryptodome >> "$LOG" 2>&1 || falha 'o pycryptodome não instalou'
     cd "$R"
+}
+# report 1668 (22/12): a marca 1_ferramentas.ok fica na pasta do port, e as ferramentas, na pasta pessoal. Com o port
+# levado para outro usuário ou sistema (/home/bc -> /home/bczinha), a etapa era pulada sem ferramenta nenhuma, e a
+# 5_spu parava em "venv/bin/python: Arquivo ou diretório inexistente" em toda tentativa. Diz o que falta (vazio = tudo
+# certo); é o mesmo que a etapa confere e refaz
+ferramentas_faltando() {
+    local x f=''
+    for x in llvm/bin/clang-cl cmake/bin/cmake ninja xwin; do [ -x "$F/$x" ] || f="$f $x"; done
+    [ -d "$F/winsdk/crt/include" ] || f="$f winsdk"
+    "$F/venv/bin/python" -c 'import Crypto' >/dev/null 2>&1 || f="$f venv"
+    if [ -x "$F/llvm/bin/lld" ] && LD_LIBRARY_PATH=$F/libextra ldd "$F/llvm/bin/lld" 2>/dev/null | grep -q 'not found'; then f="$f libxml2"; fi
+    echo "${f# }"
 }
 WINE_ESCOLHIDO=${OTX_WINE:-}
 WINEPREFIX=${GOWA_WINEPREFIX:-$R/out/wineprefix}
 WINE=$(achar_wine) || exit 1
 [ -n "$WINE" ] || falha 'nenhum Proton achado: na Steam, instale o "Proton Experimental" ou o GE-Proton (ou defina OTX_WINE com o caminho de um wine)'
 [ -n "$WINE_ESCOLHIDO" ] && [ "$WINE_ESCOLHIDO" = "$WINE" ] || aviso_wine_antigo "$WINE"   # o OTX_WINE do usuário vale como está
+if [ -f "$OUT/1_ferramentas.ok" ]; then
+    FALTAM=$(ferramentas_faltando)
+    if [ -n "$FALTAM" ]; then
+        msg "1_ferramentas: já tinha sido feita, mas falta em $F: $FALTAM; preparando de novo"
+        rm -f "$OUT/1_ferramentas.ok"
+    fi
+fi
 etapa 1_ferramentas ferramentas
 PY=$F/venv/bin/python
 export OTX_WINE=$WINE WINEDEBUG=-all WINEPREFIX=${GOWA_WINEPREFIX:-$R/out/wineprefix}
@@ -606,6 +631,30 @@ achar_update() {
 update_nao_serve() {
     msg "o update escolhido ($UPDATE) não serve: $1. Baixando o update 1.04 oficial no lugar dele (no launcher, deixe o update em Automático para não ver este aviso)"
 }
+# os arquivos do disco contra a lista da versão (dados/disco_<id>.tsv: nome e tamanho), e os 4 primeiros bytes de cada
+# .PSARC, como o gerar.ps1 e o próprio jogo ao abrir: uma cópia ruim para aqui, antes de traduzir e compilar. O
+# TPPS.PSARC do disco fica de fora (report 1677): é um pacote vazio de 121 bytes, e o jogo abre o do update 1.04.
+# O wine não liga para maiúsculas nos nomes; a busca aqui também não
+conferir_arquivos() {   # pasta PS3_GAME, título
+    local pg=$1 lista=$R/dados/disco_${2,,}.tsv nome tam f t ruins='' n=0
+    [ -f "$lista" ] || return 0
+    while IFS=$'\t' read -r nome tam; do
+        tam=${tam%$'\r'}
+        [ -n "$nome" ] && [ -n "$tam" ] && [ "$nome" != USRDIR/TPPS.PSARC ] || continue
+        f=$pg/$nome
+        [ -f "$f" ] || { f=$(cd "$pg" && find -L . -maxdepth 4 -type f -ipath "./$nome" 2>/dev/null | head -1); f=${f:+$pg/$f}; }
+        if [ -z "$f" ]; then t='falta'
+        elif [ "$(stat -L -c %s "$f")" != "$tam" ]; then t="$(stat -L -c %s "$f") bytes, devia ter $tam"
+        elif [[ $nome == *.PSARC ]] && [ "$(head -c 4 "$f" | tr -d '\0')" != PSAR ]; then t='conteúdo errado'
+        else continue; fi
+        n=$((n + 1)); [ $n -le 6 ] && ruins="$ruins; $nome ($t)"
+    done < "$lista"
+    # a versão reduzida que circula (reports 1026-1045): copiar de novo não resolve
+    if [ $n -gt 0 ] && [ "$(stat -L -c %s "$pg/USRDIR/GAME.PSARC" 2>/dev/null)" = 4801906 ]; then
+        falha "a sua cópia do jogo é uma versão reduzida (sem os idiomas, o multiplayer e os extras, e com o GAME.PSARC modificado), e o port precisa do disco completo: $n arquivo(s) faltando ou diferentes. Copiar de novo a mesma versão não resolve: use uma cópia completa do disco (BCUS98232, BCES01741 ou BCES01742) e, no launcher, clique em \"Escolher o disco de novo\"."
+    fi
+    [ $n -eq 0 ] || falha "a sua cópia do jogo está incompleta: $n arquivo(s) do disco faltando, cortados ou com o conteúdo errado: ${ruins#; }$([ $n -gt 6 ] && echo '; ...'). Sem eles o jogo abre e fecha sozinho. Extraia ou copie o jogo de novo (confira o espaço livre) e, no launcher, clique em \"Escolher o disco de novo\"."
+}
 jogo() {
     [ -n "$DISCO" ] || falha 'falta --disco (a pasta com PS3_GAME, ou o .iso/.7z/.zip/.rar do jogo)'
     ACHADO=''; achar_disco "$DISCO"; local d=$ACHADO
@@ -642,6 +691,7 @@ jogo() {
     local n; for n in ARCHIVES LOCALIZED_ARCHIVES; do
         [ ! -e "$d/PS3_GAME/USRDIR/$n" ] && [ -f "$d/PS3_GAME/USRDIR/$n." ] && mv "$d/PS3_GAME/USRDIR/$n." "$d/PS3_GAME/USRDIR/$n" && msg "$n estava com um ponto no fim do nome: renomeado"
     done
+    conferir_arquivos "$d/PS3_GAME" "$titulo"
     msg "disco: $d"
     mkdir -p "$R/vfs"
     rm -f "$R/vfs/PS3_GAME"; [ -e "$R/vfs/PS3_GAME" ] && mv "$R/vfs/PS3_GAME" "$R/vfs/PS3_GAME.antigo-$(date +%Y%m%d%H%M%S)"
@@ -681,6 +731,12 @@ jogo() {
     ex "$PY" "$R/scripts/gpl/unself.py" "$R/jogo/GOWA.SELF" "$R/jogo/GOWA.elf" --vault "$ch" --klic-de "$R/jogo/EBOOT.elf"
     confere "$SHA_GOWA" "$R/jogo/GOWA.elf" || falha 'GOWA.elf diferente do esperado: o port só serve para o update 1.04 das versões BCUS98232, BCES01741 e BCES01742'
 }
+# o vfs/PS3_GAME é um link para a pasta do disco: se ela mudou de lugar (report 1668: a pasta pessoal mudou de nome), o
+# link fica quebrado e o jogo não acha o disco; a etapa liga de novo
+if [ -f "$OUT/2_jogo.ok" ] && [ ! -d "$R/vfs/PS3_GAME/USRDIR" ]; then
+    msg "2_jogo: a pasta do disco ligada antes não existe mais ($(readlink "$R/vfs/PS3_GAME" 2>/dev/null)); ligando de novo"
+    rm -f "$OUT/2_jogo.ok"
+fi
 etapa 2_jogo jogo
 
 # ---------------------------------------------------------------------------- firmware (libsre por LLE)
@@ -804,6 +860,12 @@ compilar() {
     antigo=$(sed -n 's/^CMAKE_CACHEFILE_DIR:INTERNAL=//p' "$b/CMakeCache.txt" 2>/dev/null | head -1)
     if [ -n "$antigo" ] && [ "$(realpath -m "$antigo")" != "$(realpath -m "$b")" ]; then
         msg "a compilação anterior foi feita em outra pasta ($antigo): compilando do zero aqui"
+        limpa_cmake "$b"
+    fi
+    # a build configurada com as ferramentas de outra pasta (report 1668: a pasta pessoal mudou de nome e o port não)
+    antigo=$(sed -n 's/^CMAKE_MAKE_PROGRAM:[A-Z]*=//p' "$b/CMakeCache.txt" 2>/dev/null | head -1)
+    if [ -n "$antigo" ] && [ "$antigo" != "$F/ninja" ] && [ ! -x "$antigo" ]; then
+        msg "a compilação anterior usava ferramentas que não existem mais ($antigo): compilando do zero"
         limpa_cmake "$b"
     fi
     # pelo bash: o zip do port pode chegar sem a permissão de execução. Uma configuração do CMake estragada (compilação
