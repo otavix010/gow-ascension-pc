@@ -4,6 +4,17 @@ O Otavix Launcher mostra este arquivo na página "Novidades" do jogo. Cada atual
 "## <data> · <versão>" e o texto em português (### pt), inglês (### en) e, quando houver, espanhol (### es).
 As mais novas ficam em cima.
 
+## 24/12/2026 · engine 0.13.8: filtro anisotrópico e F11 no Steam Deck
+### pt
+- **Windows e Linux:** nova opção de filtro anisotrópico (`GOWA_ANISO`, até 16x), que deixa mais nítidas as texturas vistas de lado, como o chão ao longe. Nos nossos testes em 720p e 1440p, o custo em fps ficou dentro da variação normal.
+- **Steam Deck e outros no modo jogo:** apertar F11 não troca mais o jogo por uma tela preta; ali o sistema já ajusta a imagem à tela.
+### en
+- **Windows and Linux:** new anisotropic filtering option (`GOWA_ANISO`, up to 16x), which sharpens textures seen at an angle, such as the ground in the distance. In our tests at 720p and 1440p, the fps cost stayed within normal variation.
+- **Steam Deck and others in Game Mode:** pressing F11 no longer replaces the game with a black screen; there the system already fits the image to the display.
+### es
+- **Windows y Linux:** nueva opción de filtro anisotrópico (`GOWA_ANISO`, hasta 16x), que da más nitidez a las texturas vistas de lado, como el suelo a lo lejos. En nuestras pruebas en 720p y 1440p, el costo en fps quedó dentro de la variación normal.
+- **Steam Deck y otros en modo juego:** pulsar F11 ya no cambia el juego por una pantalla negra; ahí el sistema ya ajusta la imagen a la pantalla.
+
 ## 22/12/2026 · gerador: ferramentas que sumiram no Linux e cópia do disco com o TPPS.PSARC ruim
 ### pt
 - **Linux:** com o port levado para outro usuário ou sistema, a geração parava em "venv/bin/python: Arquivo ou diretório inexistente" em toda tentativa. Agora o gerador confere se as ferramentas ainda estão lá e refaz só o que falta; se a pasta do disco mudou de lugar, ele a liga de novo.
