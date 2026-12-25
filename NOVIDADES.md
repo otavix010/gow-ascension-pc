@@ -4,6 +4,14 @@ O Otavix Launcher mostra este arquivo na página "Novidades" do jogo. Cada atual
 "## <data> · <versão>" e o texto em português (### pt), inglês (### en) e, quando houver, espanhol (### es).
 As mais novas ficam em cima.
 
+## 25/12/2026 · modo leve automático em processadores mais simples
+### pt
+- **Windows e Linux:** em Automático, o modo leve (sem sombras dinâmicas e sem desfoque de movimento) agora também liga em processadores de até 8 threads, mesmo com placa de vídeo dedicada. Num notebook com i5-10300H e GTX 1650, a luta passou de 10,5 para 13,6 fps (+29%). Para manter as sombras, basta pôr a opção "Modo leve" em Desligado.
+### en
+- **Windows and Linux:** on Automatic, light mode (no dynamic shadows and no motion blur) now also turns on with processors of up to 8 threads, even with a dedicated graphics card. On a laptop with an i5-10300H and a GTX 1650, combat went from 10.5 to 13.6 fps (+29%). To keep the shadows, just set the "Light mode" option to Off.
+### es
+- **Windows y Linux:** en Automático, el modo ligero (sin sombras dinámicas y sin desenfoque de movimiento) ahora también se activa con procesadores de hasta 8 hilos, incluso con una tarjeta gráfica dedicada. En un portátil con i5-10300H y GTX 1650, el combate pasó de 10,5 a 13,6 fps (+29%). Para mantener las sombras, basta con poner la opción "Modo ligero" en Desactivado.
+
 ## 24/12/2026 · engine 0.13.8: filtro anisotrópico e F11 no Steam Deck
 ### pt
 - **Windows e Linux:** nova opção de filtro anisotrópico (`GOWA_ANISO`, até 16x), que deixa mais nítidas as texturas vistas de lado, como o chão ao longe. Nos nossos testes em 720p e 1440p, o custo em fps ficou dentro da variação normal.

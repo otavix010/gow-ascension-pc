@@ -24,7 +24,9 @@
  *   GOWA_PULO_INF=1      pulos no ar sem limite
  *   GOWA_MODO_LEVE=auto|1|0  modo leve: sem sombras dinâmicas e sem motion blur (21/11, PCs fracos). auto (o padrão,
  *                        também sem a variável) liga sozinho quando a GPU é integrada (memória unificada com a CPU:
- *                        gráficas Intel, APUs AMD, a Legion); 1 liga sempre; 0 nunca. Medido na Legion a 15 W, luta
+ *                        gráficas Intel, APUs AMD, a Legion) ou quando o processador tem até 8 threads (25/12: o jogo
+ *                        ocupa ~7; i5-10300H + GTX 1650, cap. 16: 10,5 -> 13,6 fps, CPU por quadro 549 -> 426 ms);
+ *                        1 liga sempre; 0 nunca. Medido na Legion a 15 W, luta
  *                        no Cyn275: sem sombras +24% de fps (mínimo 17,8 -> 24), sem motion blur +8%, sem
  *                        profundidade de campo ~0 (fica de fora). As opções GOWA_SEM_* valem por cima.
  */
@@ -37,6 +39,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <thread>
 
 extern "C" int rsx_gpu_integrada(void);   /* engine: 1 integrada, 0 dedicada, -1 ainda não se sabe */
 
@@ -113,7 +116,16 @@ const Opcoes& opcoes()
         o.pulo = liga("GOWA_PULO_INF");
         const char* leve = getenv("GOWA_MODO_LEVE");
         if (leve && (*leve == '1' || !strcmp(leve, "ligado") || !strcmp(leve, "on"))) aplica_leve(o, "ligado");
-        else if (!(leve && (*leve == '0' || !strcmp(leve, "desligado") || !strcmp(leve, "off")))) o.leve_pendente = 1;
+        else if (!(leve && (*leve == '0' || !strcmp(leve, "desligado") || !strcmp(leve, "off")))) {
+            const unsigned th = std::thread::hardware_concurrency();   /* 0 = não se sabe */
+            if (th && th <= 8u) {
+                char por[64];
+                snprintf(por, sizeof por, "automático: processador com %u threads", th);
+                aplica_leve(o, por);
+            } else {
+                o.leve_pendente = 1;   /* decide pela GPU, quando o dispositivo existir */
+            }
+        }
         lido = 1;
         fprintf(stderr, "[opcoes] sem: mlaa=%d dof=%d mblur=%d sombras=%d | dano recebido x%.2f, causado %s%.2f | "
                         "orbes=%d magia=%d itens=%d furia=%d pulo=%d\n",
