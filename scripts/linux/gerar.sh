@@ -541,6 +541,21 @@ extracao_serve() {   # pasta PS3_GAME
     done
     ( LOG=/dev/null; conferir_arquivos "$1" "${id:-BCUS98232}" ) >/dev/null 2>&1
 }
+# só para as duas pastas do gerador. O que sai de uma .iso vem em pastas só leitura, e o rm -rf falhava (Permission
+# denied): elas ganham escrita antes. Links não são seguidos (se a própria pasta for um link, só ele sai), e com outra pasta
+# ou disco montado ali dentro nada é apagado; os arquivos não mudam de permissão
+tem_montagem() {   # o --one-file-system não percebe uma pasta do mesmo disco montada ali (mount --bind)
+    local p m; p=$(realpath "$1") || return 1
+    while read -r _ _ _ _ m _; do m=$(printf '%b' "$m"); case "$m" in "$p"|"$p"/*) return 0 ;; esac; done < /proc/self/mountinfo
+    return 1
+}
+solta_extracao() { find -P "$1" -xdev -type d ! -perm -u=rwx -exec chmod u+rwx {} \; 2>/dev/null; }
+apaga_extracao() {
+    if [ -L "$1" ]; then rm -f "$1" 2>> "$LOG"
+    elif [ -e "$1" ] && tem_montagem "$1"; then falha "há outra pasta ou disco montado dentro de $1; desmonte-o e tente de novo (o gerador não apagou nada)"
+    elif [ -e "$1" ]; then solta_extracao "$1"; rm -rf --one-file-system "$1" 2>> "$LOG"
+    else return 0; fi || falha "não deu para apagar a extração anterior em $1. Apague essa pasta e tente de novo"
+}
 achar_disco() {
     local d=${1%/} a pai
     if [ -f "$d" ]; then   # um arquivo: extrai uma vez em disco/ (bsdtar abre iso, 7z, zip e rar)
@@ -550,7 +565,7 @@ achar_disco() {
         # dentro de disco/ pode ser a única cópia do jogador
         local x=$R/disco t=$R/disco/_extraindo_gerador j=$R/disco/jogo_extraido refazer='' o
         case "$(realpath "$d")" in "$(realpath -m "$t")"/*|"$(realpath -m "$j")"/*) falha "o arquivo escolhido está numa pasta que o gerador apaga e refaz ($j). Mova o arquivo para outra pasta e escolha-o de novo" ;; esac
-        [ -d "$t" ] && { msg 'a extração anterior parou no meio: apagando a sobra e extraindo de novo'; rm -rf "$t"; }
+        { [ -e "$t" ] || [ -L "$t" ]; } && { msg 'a extração anterior parou no meio: apagando a sobra e extraindo de novo'; apaga_extracao "$t"; }
         ACHADO=''
         if o=$(achar_ps3game "$j"); then
             if extracao_serve "$o/PS3_GAME"; then ACHADO=$o
@@ -574,11 +589,11 @@ achar_disco() {
             if [ -n "$livre" ] && [ "$livre" -lt "$precisa" ]; then
                 local lista; [ -n "$refazer" ] && lista=$(bsdtar -tf "$d" 2>/dev/null) && grep -qiE '(^|/)PS3_GAME/|\.iso$' <<< "$lista" && libera=$(du -sb "$j" 2>/dev/null | cut -f1)
                 [ $((livre + ${libera:-0})) -ge "$precisa" ] || falha "pouco espaço para extrair o disco: $((livre / 1073741824)) GB livres em $x, e o jogo extraído ocupa uns 35 GB"
-                msg "sem espaço para as duas: apagando antes a extração ruim em $j"; rm -rf "$j"
+                msg "sem espaço para as duas: apagando antes a extração ruim em $j"; apaga_extracao "$j"
             fi
             msg "extraindo $d (uns 35 GB; leva alguns minutos)"; mkdir -p "$t"
             if ! bsdtar -xf "$d" -C "$t" >> "$LOG" 2>&1; then
-                rm -rf "$t"
+                apaga_extracao "$t"
                 case "$d" in *.part1.rar|*.part01.rar|*.r00) falha "$d é a 1a parte de um arquivo dividido: extraia-o com o 7-Zip/unrar numa pasta e escolha a pasta" ;; esac
                 falha "falhou a extração de $d: extraia o arquivo numa pasta e escolha a pasta"
             fi
@@ -587,10 +602,11 @@ achar_disco() {
                 local iso; iso=$(find "$t" -type f -iname '*.iso' | head -1)
                 [ -n "$iso" ] && { msg "extraindo $(basename "$iso")"; ex bsdtar -xf "$iso" -C "$t"; rm -f "$iso"; }
             fi
+            solta_extracao "$t"
             if achar_ps3game "$t" >/dev/null; then
-                rm -rf "$j"; mv "$t" "$j" || falha "o disco foi extraído, mas não deu para renomear $t para $j"
+                apaga_extracao "$j"; mv "$t" "$j" || falha "o disco foi extraído, mas não deu para renomear $t para $j"
             else
-                np=$(versao_digital "$t"); local eh=$?; rm -rf "$t"
+                np=$(versao_digital "$t"); local eh=$?; apaga_extracao "$t"
                 [ $eh -eq 0 ] && falha "$(texto_digital "$np")"
             fi
         fi
