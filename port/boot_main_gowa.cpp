@@ -93,6 +93,8 @@ void     ps3_load_prx_modules(void);   /* GOWA: definida em stubs.cpp (libsre LL
  * excludes the multimedia timer API, so it must be asked for by name -- and
  * AFTER windows.h, since timeapi.h uses UINT and friends. */
 #include <timeapi.h>
+#include <d3d12.h>
+#include <dxgi1_4.h>
 
 /* Process-wide getenv cache. The runtime has ~700 `if (getenv("X"))` diagnostic
  * gates, many on per-draw / per-syscall paths, and the UCRT getenv takes the
@@ -1786,6 +1788,72 @@ static DWORD WINAPI gowa_prio_ab_thread(LPVOID)
     return 0;
 }
 
+/* Reports 1686/1687 (26/12): uma Intel HD 4000, sem DirectX 12. O D3D12 não iniciava e o jogo seguia rodando com som e
+ * sem imagem, até o jogador fechar a janela. Dito com todas as letras agora, antes de o jogo começar.
+ * Só recusa quando NENHUM adaptador aceita o D3D12 no nível 11_0 que a engine pede (o padrão e os de hardware, os
+ * mesmos que ela tenta); com GOWA_GPU=warp não se mete. O ppDevice nulo só pergunta, sem criar o dispositivo. */
+static bool gowa_sob_wine() { return GetProcAddress(GetModuleHandleA("ntdll.dll"), "wine_get_version") != NULL; }
+static bool gowa_tem_d3d12(wchar_t* nomes, size_t cap)
+{
+    nomes[0] = 0;
+    if (SUCCEEDED(D3D12CreateDevice(NULL, D3D_FEATURE_LEVEL_11_0, __uuidof(ID3D12Device), NULL))) return true;
+    IDXGIFactory1* fab = NULL;
+    if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), (void**)&fab))) return false;
+    bool tem = false;
+    IDXGIAdapter1* ad = NULL;
+    for (UINT i = 0; !tem && fab->EnumAdapters1(i, &ad) == S_OK; i++) {
+        DXGI_ADAPTER_DESC1 d;
+        if (SUCCEEDED(ad->GetDesc1(&d)) && !(d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)) {
+            tem = SUCCEEDED(D3D12CreateDevice(ad, D3D_FEATURE_LEVEL_11_0, __uuidof(ID3D12Device), NULL));
+            if (!wcsstr(nomes, d.Description) && wcslen(nomes) + wcslen(d.Description) + 3 < cap) {
+                if (nomes[0]) wcscat(nomes, L", ");
+                wcscat(nomes, d.Description);
+            }
+        }
+        ad->Release();
+    }
+    fab->Release();
+    return tem;
+}
+/* sem_dx12: a placa não tem DirectX 12; senão, ela tem, mas o vídeo não iniciou */
+static void gowa_avisa_sem_video(bool sem_dx12, const wchar_t* nomes)
+{
+    const wchar_t* n = nomes && nomes[0] ? nomes : L"?";
+    fprintf(stderr, "[video] %s (placa: %ls)\n", sem_dx12 ? "sem DirectX 12: o jogo não tem como mostrar imagem neste PC"
+                                                          : "o vídeo não iniciou", n);
+    fflush(stderr);
+    wchar_t msg[3800];
+    if (gowa_sob_wine())
+        swprintf(msg, sizeof msg / sizeof msg[0],
+                 L"O vídeo do jogo não iniciou (placa: %ls).\n\nO port precisa de uma placa de vídeo com Vulkan 1.3 e do "
+                 L"driver dela instalado. Atualize o sistema e o driver de vídeo e tente de novo.\n\n"
+                 L"The game's video did not start: the port needs a graphics card with Vulkan 1.3 and its driver "
+                 L"installed. Update the system and the graphics driver and try again.\n\n"
+                 L"El video del juego no se inició: el port necesita una tarjeta gráfica con Vulkan 1.3 y su controlador "
+                 L"instalado. Actualiza el sistema y el controlador e inténtalo de nuevo.", n);
+    else if (sem_dx12)
+        swprintf(msg, sizeof msg / sizeof msg[0],
+                 L"A placa de vídeo deste PC não tem suporte a DirectX 12, e o jogo não funciona sem ele.\nPlaca: %ls\n\n"
+                 L"Se o PC tem uma placa mais nova, confira se o driver dela está instalado e atualizado. Placas antigas, "
+                 L"como a Intel HD 4000, não têm DirectX 12, e atualizar o driver não resolve.\n\n"
+                 L"This PC's graphics card does not support DirectX 12, which the game needs. If the PC has a newer card, "
+                 L"check that its driver is installed and up to date. Old cards such as the Intel HD 4000 have no "
+                 L"DirectX 12, and updating the driver does not help.\n\n"
+                 L"La tarjeta gráfica de este PC no es compatible con DirectX 12, que el juego necesita. Si el PC tiene una "
+                 L"tarjeta más nueva, comprueba que su controlador esté instalado y actualizado. Las tarjetas antiguas, "
+                 L"como la Intel HD 4000, no tienen DirectX 12, y actualizar el controlador no lo soluciona.", n);
+    else
+        swprintf(msg, sizeof msg / sizeof msg[0],
+                 L"O vídeo do jogo não iniciou, embora a placa tenha DirectX 12.\nPlaca: %ls\n\n"
+                 L"Atualize o driver de vídeo, reinicie o PC e tente de novo. Se continuar, envie um report pelo Otavix "
+                 L"Launcher.\n\n"
+                 L"The game's video did not start, although the card has DirectX 12. Update the graphics driver, restart "
+                 L"the PC and try again. If it goes on, send a report from the Otavix Launcher.\n\n"
+                 L"El video del juego no se inició, aunque la tarjeta tiene DirectX 12. Actualiza el controlador de video, "
+                 L"reinicia el PC e inténtalo de nuevo. Si continúa, envía un reporte desde el Otavix Launcher.", n);
+    MessageBoxW(NULL, msg, L"God of War: Ascension", MB_ICONERROR | MB_OK | MB_SETFOREGROUND);
+}
+
 static DWORD WINAPI vblank_ticker(LPVOID)
 {
     SetThreadDescription(GetCurrentThread(), L"RSX-present");   /* GOWA: named for [pin]/[hostprof] */
@@ -1827,6 +1895,11 @@ static DWORD WINAPI vblank_ticker(LPVOID)
         if (rsx_ok) gowa_icone_janelas_do_processo();
     }
     fprintf(stderr, "[rsx] backend init %s\n", rsx_ok ? "OK -- window open" : "FAILED");
+    if (!rsx_ok) {   /* passou na pergunta do começo e mesmo assim não abriu: sem imagem, não adianta seguir */
+        wchar_t nomes[512]; const bool tem = gowa_tem_d3d12(nomes, 512);
+        gowa_avisa_sem_video(!tem, nomes);
+        TerminateProcess(GetCurrentProcess(), 6);   /* o jogo já roda nas outras threads */
+    }
     unsigned last_flip = 0;
     /* The game's frame pacing (vblank/flip handlers -> display frame counter) must
      * advance at ~60Hz regardless of how long present() blocks. On a hidden/occluded
@@ -3182,6 +3255,16 @@ int main(int argc, char** argv)
                 }
             }
         }
+        /* GOWA (26/12, reports 1686/1687): placa sem DirectX 12 */
+        { const char* gpu = getenv("GOWA_GPU");
+          if (!gpu || _stricmp(gpu, "warp")) {
+              LARGE_INTEGER t0, t1, fq; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0);
+              wchar_t nomes[512]; const bool tem = gowa_tem_d3d12(nomes, 512);
+              QueryPerformanceCounter(&t1);
+              fprintf(stderr, "[video] DirectX 12: %s (%.0f ms)\n", tem ? "sim" : "não",
+                      (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)fq.QuadPart);
+              if (!tem) { gowa_avisa_sem_video(true, nomes); ExitProcess(6); }
+          } }
         /* GOWA (25/10): no disc. The port does not copy the 34 GB disc: vfs\PS3_GAME is a junction to the folder
          * picked when the game was made, and when that folder is moved, deleted or on a drive that is off, the game
          * ran on without its data, found nothing and quit with no word (a player's "it opens and crashes"). Said

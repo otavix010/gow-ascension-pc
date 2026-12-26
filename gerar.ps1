@@ -1155,6 +1155,16 @@ function Conferir-Conteudo-Arquivo([string]$d) {
            'copy again in the launcher. | ES: el archivo elegido no es el disco de God of War: Ascension (no tiene la ' +
            'carpeta PS3_GAME). Elige de nuevo la copia del disco en el launcher.')
 }
+# A cópia que o próprio gerador extraiu em disco\ (de um .iso/.7z/.zip/.rar) ainda serve? Report 1689 (26/12): bastava
+# haver um PS3_GAME\USRDIR ali para ela ser reaproveitada, e uma extração interrompida no meio, ou de um arquivo ruim,
+# voltava a cada geração, mesmo com outro arquivo escolhido. Devolve o motivo ('' = serve).
+function Motivo-Extracao([string]$ps3game) {
+    $id = Id-Disco $ps3game
+    if ($id -and -not $VERSOES.Contains($id)) { return 'é de outra versão do jogo' }
+    Usar-Versao $(if ($id) { $id } else { 'BCUS98232' })
+    try { Conferir-Arquivos $ps3game } catch { return "tem problema ($($_.Exception.Message))" }
+    return ''
+}
 function Achar-Disco([string]$d) {
     # report 818: o disco salvo está num drive que não está conectado agora (HD externo, pendrive, drive virtual)
     $q = if ($d -match '^([A-Za-z]:)') { $Matches[1] } else { $null }
@@ -1187,12 +1197,26 @@ function Achar-Disco([string]$d) {
         if ($npid) { throw (Texto-Digital $npid) }
         if ($d -notmatch '\.(7z|zip|rar|iso)$') { throw "o disco tem que ser a pasta com PS3_GAME ou um arquivo .7z, .zip, .rar ou .iso ($d)" }
         $dx = Join-Path $R 'disco'
+        # a extração vai para uma pasta provisória e só vira disco\jogo_extraido inteira (o mesmo cuidado do launcher): fechada no
+        # meio, a sobra é apagada aqui e nunca passa por uma cópia pronta
+        $dj = Join-Path $dx 'jogo_extraido'; $dt = Join-Path $dx '_extraindo_gerador'
+        if (Test-Path -LiteralPath $dt) {
+            Msg 'a extração anterior parou no meio: apagando a sobra e extraindo de novo'
+            SemExcecao { cmd /c "rmdir /s /q `"$dt`" 2>&1" } | Out-Null
+        }
         $achou = $null
-        if (Test-Path -LiteralPath $dx) { $achou = Achar-PS3Game $dx }
-        # uma extração de outra região (ver Conferir-Regiao) não é reaproveitada: o arquivo escolhido agora é outro
-        if ($achou -and (Id-Disco (Join-Path $achou 'PS3_GAME')) -notin (@('') + @($VERSOES.Keys))) {
-            Msg "a extração anterior em $dx é de outra versão do jogo; apagando para extrair o arquivo escolhido"
-            SemExcecao { cmd /c "rmdir /s /q `"$dx`" 2>&1" } | Out-Null
+        # uma extração de outra região, incompleta ou com arquivo ruim não é reaproveitada: só o PS3_GAME dela sai (o
+        # arquivo escolhido pode estar na mesma pasta disco)
+        while (Test-Path -LiteralPath $dx) {
+            $achou = Achar-PS3Game $dj
+            if (-not $achou) { $achou = Achar-PS3Game $dx }
+            if (-not $achou) { break }
+            $velho = Join-Path $achou 'PS3_GAME'
+            $m = Motivo-Extracao $velho
+            if (-not $m) { Msg "usando a extração já feita em $achou"; break }
+            Msg "a extração anterior em $achou $m; apagando para extrair o arquivo escolhido"
+            SemExcecao { cmd /c "rmdir /s /q `"$velho`" 2>&1" } | Out-Null
+            if (Test-Path -LiteralPath $velho) { throw "não deu para apagar a extração anterior em $velho (algum programa está usando essa pasta?). Feche o jogo e gere de novo, ou apague essa pasta." }
             $achou = $null
         }
         if (-not $achou) {
@@ -1203,29 +1227,48 @@ function Achar-Disco([string]$d) {
                 throw ("pouco espaço para extrair o disco: {0:N0} GB livres em {1}, e o jogo extraído ocupa uns 35 GB" -f ($livre / 1GB), $R.Substring(0, 2))
             }
             Msg "extraindo $d para $dx (uns 35 GB; leva alguns minutos)"
-            New-Item -ItemType Directory -Force $dx | Out-Null
-            SemExcecao { & "$env:SystemRoot\System32\tar.exe" -xf $d -C $dx }
-            if ($LASTEXITCODE -ne 0 -and $d -match '\.iso$') { Extrair-IsoMontando $d $dx }
+            New-Item -ItemType Directory -Force $dt | Out-Null
+            SemExcecao { & "$env:SystemRoot\System32\tar.exe" -xf $d -C $dt }
+            if ($LASTEXITCODE -ne 0 -and $d -match '\.iso$') { Extrair-IsoMontando $d $dt }
             if ($LASTEXITCODE -ne 0) {
+                $codTar = $LASTEXITCODE
+                SemExcecao { cmd /c "rmdir /s /q `"$dt`" 2>&1" } | Out-Null
                 # o tar do Windows não junta as partes de um .rar dividido (.part1.rar, .r00)
                 $partes = if ($d -match '\.(part0*1\.rar|r00)$') { ' Ele é a 1a parte de um arquivo dividido: o tar do Windows não junta as partes.' } else { '' }
-                throw "falhou a extração de $d (tar $LASTEXITCODE).$partes Extraia o arquivo com o 7-Zip ou o WinRAR numa pasta e escolha a pasta."
+                throw "falhou a extração de $d (tar $codTar).$partes Extraia o arquivo com o 7-Zip ou o WinRAR numa pasta e escolha a pasta."
             }
-            $achou = Achar-PS3Game $dx
+            $achou = Achar-PS3Game $dt
             # um .7z/.zip com a .iso dentro: extrai a .iso também e apaga a intermediária
             if (-not $achou) {
-                $iso = Get-ChildItem -LiteralPath $dx -Recurse -File -Filter *.iso -ErrorAction SilentlyContinue | Select-Object -First 1
+                $iso = Get-ChildItem -LiteralPath $dt -Recurse -File -Filter *.iso -ErrorAction SilentlyContinue | Select-Object -First 1
                 if ($iso) {
                     Msg "extraindo $($iso.Name)"
-                    SemExcecao { & "$env:SystemRoot\System32\tar.exe" -xf $iso.FullName -C $dx }
-                    if ($LASTEXITCODE -ne 0) { Extrair-IsoMontando $iso.FullName $dx }
-                    if ($LASTEXITCODE -ne 0) { throw "falhou a extração de $($iso.FullName) (tar $LASTEXITCODE)" }
+                    SemExcecao { & "$env:SystemRoot\System32\tar.exe" -xf $iso.FullName -C $dt }
+                    # numa pasta ao lado: o Extrair-IsoMontando esvazia o destino, e a .iso está em $dt
+                    if ($LASTEXITCODE -ne 0) { New-Item -ItemType Directory -Force "$dt\iso" | Out-Null; Extrair-IsoMontando $iso.FullName "$dt\iso" }
+                    if ($LASTEXITCODE -ne 0) {
+                        $codTar = $LASTEXITCODE
+                        SemExcecao { cmd /c "rmdir /s /q `"$dt`" 2>&1" } | Out-Null
+                        throw "falhou a extração de $($iso.Name), que veio dentro de $d (tar $codTar)"
+                    }
                     Remove-Item -LiteralPath $iso.FullName -Force
-                    $achou = Achar-PS3Game $dx
+                    $achou = Achar-PS3Game $dt
                 }
             }
+            if (-not $achou) {
+                $npid = Versao-Digital $dt
+                SemExcecao { cmd /c "rmdir /s /q `"$dt`" 2>&1" } | Out-Null
+                if ($npid) { throw (Texto-Digital $npid) }
+            } else {
+                $resto = $achou.Substring($dt.Length)
+                if (Test-Path -LiteralPath $dj) { SemExcecao { cmd /c "rmdir /s /q `"$dj`" 2>&1" } | Out-Null }
+                for ($k = 1; ; $k++) {   # um antivírus pode segurar um arquivo recém-extraído por alguns segundos
+                    try { [IO.Directory]::Move($dt, $dj); break }
+                    catch { if ($k -ge 10) { throw "o disco foi extraído, mas não deu para renomear $dt para $dj ($($_.Exception.Message)). Gere de novo." }; Start-Sleep -Seconds 2 }
+                }
+                $achou = $dj + $resto
+            }
         }
-        if (-not $achou) { $npid = Versao-Digital $dx; if ($npid) { throw (Texto-Digital $npid) } }
         if (-not $achou) { throw "não achei PS3_GAME\USRDIR dentro de $d (uma .iso criptografada, como as da Redump, não serve)" }
         return $achou
     }
