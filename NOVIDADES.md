@@ -4,6 +4,17 @@ O Otavix Launcher mostra este arquivo na página "Novidades" do jogo. Cada atual
 "## <data> · <versão>" e o texto em português (### pt), inglês (### en) e, quando houver, espanhol (### es).
 As mais novas ficam em cima.
 
+## 26/12/2026 · aviso de placa sem DirectX 12 e extração do disco mais segura
+### pt
+- **Windows:** numa placa de vídeo sem DirectX 12, como a Intel HD 4000, o jogo rodava com som e sem imagem. Agora ele avisa ao abrir, mostra o nome da placa e fecha.
+- **Windows e Linux:** se a extração do disco parasse no meio ou viesse de um arquivo incompleto, o gerador podia reaproveitar essa cópia nas tentativas seguintes, mesmo com outro arquivo escolhido. Agora ele apaga a cópia ruim e extrai de novo.
+### en
+- **Windows:** on a graphics card without DirectX 12, such as the Intel HD 4000, the game ran with sound but no picture. It now says so when it opens, shows the card's name and closes.
+- **Windows and Linux:** if the disc extraction stopped midway or came from an incomplete file, the generator could reuse that copy on later tries, even with another file picked. It now deletes the bad copy and extracts again.
+### es
+- **Windows:** en una tarjeta gráfica sin DirectX 12, como la Intel HD 4000, el juego funcionaba con sonido pero sin imagen. Ahora lo avisa al abrirse, muestra el nombre de la tarjeta y se cierra.
+- **Windows y Linux:** si la extracción del disco se detenía a la mitad o venía de un archivo incompleto, el generador podía reutilizar esa copia en los intentos siguientes, incluso con otro archivo elegido. Ahora borra la copia dañada y extrae de nuevo.
+
 ## 25/12/2026 · modo leve automático em processadores mais simples
 ### pt
 - **Windows e Linux:** em Automático, o modo leve (sem sombras dinâmicas e sem desfoque de movimento) agora também liga em processadores de até 8 threads, mesmo com placa de vídeo dedicada. Num notebook com i5-10300H e GTX 1650, a luta passou de 10,5 para 13,6 fps (+29%). Para manter as sombras, basta pôr a opção "Modo leve" em Desligado.
