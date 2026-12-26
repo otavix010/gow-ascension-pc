@@ -1158,6 +1158,10 @@ function Conferir-Conteudo-Arquivo([string]$d) {
 # A cópia que o próprio gerador extraiu em disco\ (de um .iso/.7z/.zip/.rar) ainda serve? Report 1689 (26/12): bastava
 # haver um PS3_GAME\USRDIR ali para ela ser reaproveitada, e uma extração interrompida no meio, ou de um arquivo ruim,
 # voltava a cada geração, mesmo com outro arquivo escolhido. Devolve o motivo ('' = serve).
+function Apagar-Extracao([string]$pasta) {
+    SemExcecao { cmd /c "rmdir /s /q `"$pasta`" 2>&1" } | Out-Null
+    if (Test-Path -LiteralPath $pasta) { throw "não deu para apagar $pasta (algum programa está usando essa pasta?). Feche o jogo e gere de novo, ou apague essa pasta." }
+}
 function Motivo-Extracao([string]$ps3game) {
     $id = Id-Disco $ps3game
     if ($id -and -not $VERSOES.Contains($id)) { return 'é de outra versão do jogo' }
@@ -1188,7 +1192,8 @@ function Achar-Disco([string]$d) {
                 Msg "usando o disco ligado: $(Split-Path $realPg)"
                 return (Split-Path $realPg)
             }
-            $ext = Achar-PS3Game (Join-Path $R 'disco')
+            $ext = Achar-PS3Game (Join-Path $R 'disco\jogo_extraido')
+            if (-not $ext) { $ext = Achar-PS3Game (Join-Path $R 'disco') }
             if ($ext) { Msg "usando a extração do gerador: $ext"; return $ext }
         }
     } catch { }
@@ -1197,34 +1202,58 @@ function Achar-Disco([string]$d) {
         if ($npid) { throw (Texto-Digital $npid) }
         if ($d -notmatch '\.(7z|zip|rar|iso)$') { throw "o disco tem que ser a pasta com PS3_GAME ou um arquivo .7z, .zip, .rar ou .iso ($d)" }
         $dx = Join-Path $R 'disco'
-        # a extração vai para uma pasta provisória e só vira disco\jogo_extraido inteira (o mesmo cuidado do launcher): fechada no
-        # meio, a sobra é apagada aqui e nunca passa por uma cópia pronta
+        # a extração vai para uma pasta provisória e só vira disco\jogo_extraido inteira (o mesmo cuidado do launcher):
+        # fechada no meio, a sobra nunca passa por uma cópia pronta. O gerador só apaga estas duas pastas, que são dele:
+        # qualquer outro PS3_GAME dentro de disco\ pode ser a única cópia do jogador
         $dj = Join-Path $dx 'jogo_extraido'; $dt = Join-Path $dx '_extraindo_gerador'
+        $dCheio = [IO.Path]::GetFullPath($d)
+        foreach ($p in @($dj, $dt)) {
+            if ($dCheio.StartsWith([IO.Path]::GetFullPath($p) + '\', [StringComparison]::OrdinalIgnoreCase)) {
+                throw "o arquivo escolhido está em $p, uma pasta que o gerador apaga e refaz. Mova o arquivo para outra pasta e escolha-o de novo."
+            }
+        }
         if (Test-Path -LiteralPath $dt) {
             Msg 'a extração anterior parou no meio: apagando a sobra e extraindo de novo'
-            SemExcecao { cmd /c "rmdir /s /q `"$dt`" 2>&1" } | Out-Null
+            Apagar-Extracao $dt
         }
-        $achou = $null
-        # uma extração de outra região, incompleta ou com arquivo ruim não é reaproveitada: só o PS3_GAME dela sai (o
-        # arquivo escolhido pode estar na mesma pasta disco)
-        while (Test-Path -LiteralPath $dx) {
-            $achou = Achar-PS3Game $dj
-            if (-not $achou) { $achou = Achar-PS3Game $dx }
-            if (-not $achou) { break }
-            $velho = Join-Path $achou 'PS3_GAME'
-            $m = Motivo-Extracao $velho
-            if (-not $m) { Msg "usando a extração já feita em $achou"; break }
-            Msg "a extração anterior em $achou $m; apagando para extrair o arquivo escolhido"
-            SemExcecao { cmd /c "rmdir /s /q `"$velho`" 2>&1" } | Out-Null
-            if (Test-Path -LiteralPath $velho) { throw "não deu para apagar a extração anterior em $velho (algum programa está usando essa pasta?). Feche o jogo e gere de novo, ou apague essa pasta." }
-            $achou = $null
+        $achou = $null; $refazer = $false
+        $a = Achar-PS3Game $dj
+        if ($a) {
+            $m = Motivo-Extracao (Join-Path $a 'PS3_GAME')
+            if (-not $m) { $achou = $a } else { $refazer = $true; Msg "a extração que o gerador fez em $a $m; o arquivo escolhido será extraído de novo" }
         }
+        if (-not $achou -and (Test-Path -LiteralPath $dx)) {
+            $outros = @(Get-Item -LiteralPath (Join-Path $dx 'PS3_GAME') -Force -ErrorAction SilentlyContinue) +
+                      @(Get-ChildItem -LiteralPath $dx -Directory -Force -ErrorAction SilentlyContinue |
+                        Where-Object { $_.Name -notin @('PS3_GAME', 'jogo_extraido', '_extraindo_gerador') } |
+                        ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -Directory -Recurse -Depth 2 -Filter PS3_GAME -ErrorAction SilentlyContinue })
+            foreach ($o in $outros) {
+                if (-not (Test-Path -LiteralPath (Join-Path $o.FullName 'USRDIR') -PathType Container)) { continue }
+                $m = Motivo-Extracao $o.FullName
+                if (-not $m) { $achou = Split-Path $o.FullName; break }
+                Msg "a cópia em $($o.FullName) $m; ela fica como está (o gerador não a apaga) e o arquivo escolhido será extraído"
+            }
+        }
+        if ($achou) { Msg "usando a extração já feita em $achou" }
         if (-not $achou) {
             Conferir-Conteudo-Arquivo $d
             $precisa = [math]::Max(36GB, (Get-Item -LiteralPath $d).Length * 1.1)
             $livre = (Get-PSDrive -Name $R.Substring(0, 1)).Free
+            # a extração antiga do gerador, ruim, só sai depois que a nova estiver inteira; antes disso, só se as duas não
+            # couberem, apagá-la resolver e o arquivo escolhido abrir e ter o jogo dentro. Com o vfs em links físicos (sem junção), apagá-la não libera espaço
             if ($livre -lt $precisa) {
-                throw ("pouco espaço para extrair o disco: {0:N0} GB livres em {1}, e o jogo extraído ocupa uns 35 GB" -f ($livre / 1GB), $R.Substring(0, 2))
+                $libera = 0
+                $pgv = Get-Item -LiteralPath (Join-Path $R 'vfs\PS3_GAME') -Force -ErrorAction SilentlyContinue
+                $lista = if ($refazer) { SemExcecao { & "$env:SystemRoot\System32\tar.exe" -tf $d 2>$null } }
+                if ($refazer -and $LASTEXITCODE -eq 0 -and @($lista | Where-Object { $_ -match '(^|/)PS3_GAME/|\.iso$' }).Count -and
+                    (-not $pgv -or $pgv.LinkType)) {
+                    $libera = [int64](Get-ChildItem -LiteralPath $dj -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
+                }
+                if (($livre + $libera) -lt $precisa) {
+                    throw ("pouco espaço para extrair o disco: {0:N0} GB livres em {1}, e o jogo extraído ocupa uns 35 GB" -f ($livre / 1GB), $R.Substring(0, 2))
+                }
+                Msg "sem espaço para as duas: apagando antes a extração ruim em $dj"
+                Apagar-Extracao $dj
             }
             Msg "extraindo $d para $dx (uns 35 GB; leva alguns minutos)"
             New-Item -ItemType Directory -Force $dt | Out-Null
@@ -1261,7 +1290,7 @@ function Achar-Disco([string]$d) {
                 if ($npid) { throw (Texto-Digital $npid) }
             } else {
                 $resto = $achou.Substring($dt.Length)
-                if (Test-Path -LiteralPath $dj) { SemExcecao { cmd /c "rmdir /s /q `"$dj`" 2>&1" } | Out-Null }
+                if (Test-Path -LiteralPath $dj) { Apagar-Extracao $dj }
                 for ($k = 1; ; $k++) {   # um antivírus pode segurar um arquivo recém-extraído por alguns segundos
                     try { [IO.Directory]::Move($dt, $dj); break }
                     catch { if ($k -ge 10) { throw "o disco foi extraído, mas não deu para renomear $dt para $dj ($($_.Exception.Message)). Gere de novo." }; Start-Sleep -Seconds 2 }

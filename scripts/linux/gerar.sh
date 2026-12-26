@@ -532,6 +532,7 @@ texto_digital() {
     echo "esta é a versão digital da PSN do God of War: Ascension ($1), que o port não suporta: ele funciona só com as versões em disco, a americana (BCUS98232) e as europeias (BCES01741 e BCES01742). Escolha a cópia de um desses discos (a pasta com PS3_GAME ou o arquivo .iso, .7z, .zip ou .rar). | EN: this is the PSN digital version of God of War: Ascension ($1), which the port does not support: it only works with the disc versions, BCUS98232 (USA) and BCES01741 or BCES01742 (Europe). | ES: esta es la versión digital de PSN de God of War: Ascension ($1), que el port no admite: solo funciona con las versiones en disco, BCUS98232 (EE. UU.) y BCES01741 o BCES01742 (Europa)."
 }
 # a cópia que o próprio gerador extraiu em disco/ ainda serve? (como o Motivo-Extracao do gerar.ps1, report 1689)
+livre_em() { df -PB1 "$1" 2>/dev/null | awk 'NR==2 {print $4}'; }
 extracao_serve() {   # pasta PS3_GAME
     local id; id=$(grep -aoE 'B[CL][EUAJ][SM][0-9]{5}' "$1/PARAM.SFO" 2>/dev/null | head -1)
     case "$id" in ''|BCUS98232|BCES01741|BCES01742) ;; *) return 1 ;; esac
@@ -544,17 +545,37 @@ achar_disco() {
     local d=${1%/} a pai
     if [ -f "$d" ]; then   # um arquivo: extrai uma vez em disco/ (bsdtar abre iso, 7z, zip e rar)
         local np; np=$(versao_digital "$d") && falha "$(texto_digital "$np")"
-        # a extração vai para uma pasta provisória e só vira disco/jogo_extraido inteira: interrompida no meio, a sobra é apagada
-        # aqui e nunca passa por uma cópia pronta; uma cópia incompleta ou de outra versão também não é reaproveitada
-        local x=$R/disco t=$R/disco/_extraindo_gerador j=$R/disco/jogo_extraido velho
+        # a extração vai para uma pasta provisória e só vira disco/jogo_extraido inteira: interrompida no meio, a sobra
+        # nunca passa por uma cópia pronta. O gerador só apaga estas duas pastas, que são dele: qualquer outro PS3_GAME
+        # dentro de disco/ pode ser a única cópia do jogador
+        local x=$R/disco t=$R/disco/_extraindo_gerador j=$R/disco/jogo_extraido refazer='' o
+        case "$(realpath "$d")" in "$(realpath -m "$t")"/*|"$(realpath -m "$j")"/*) falha "o arquivo escolhido está numa pasta que o gerador apaga e refaz ($j). Mova o arquivo para outra pasta e escolha-o de novo" ;; esac
         [ -d "$t" ] && { msg 'a extração anterior parou no meio: apagando a sobra e extraindo de novo'; rm -rf "$t"; }
-        while velho=$(achar_ps3game "$j" || achar_ps3game "$x"); do
-            extracao_serve "$velho/PS3_GAME" && break
-            msg "a extração anterior em $velho está incompleta, com arquivo ruim ou é de outra versão do jogo; apagando para extrair o arquivo escolhido"
-            rm -rf "$velho/PS3_GAME"; [ -e "$velho/PS3_GAME" ] && falha "não deu para apagar a extração anterior em $velho/PS3_GAME (confira as permissões)"
-        done
-        if [ -z "$velho" ]; then
+        ACHADO=''
+        if o=$(achar_ps3game "$j"); then
+            if extracao_serve "$o/PS3_GAME"; then ACHADO=$o
+            else refazer=1; msg "a extração que o gerador fez em $o está incompleta, com arquivo ruim ou é de outra versão do jogo; o arquivo escolhido será extraído de novo"; fi
+        fi
+        if [ -z "$ACHADO" ] && [ -d "$x" ]; then
+            while IFS= read -r o; do
+                [ -d "$o/USRDIR" ] || continue
+                if extracao_serve "$o"; then ACHADO=$(dirname "$o"); break; fi
+                msg "a cópia em $o está incompleta, com arquivo ruim ou é de outra versão do jogo; ela fica como está (o gerador não a apaga) e o arquivo escolhido será extraído"
+            done < <(find "$x" -mindepth 1 -maxdepth 4 \( -path "$j" -o -path "$t" \) -prune -o -type d -name PS3_GAME -print 2>/dev/null)
+        fi
+        if [ -n "$ACHADO" ]; then msg "usando a extração já feita em $ACHADO"; return 0; fi
+        if [ -z "$ACHADO" ]; then
             command -v bsdtar >/dev/null || falha 'para abrir o arquivo do jogo é preciso o bsdtar (pacote libarchive); ou extraia o arquivo e escolha a pasta'
+            # precisa caber; a extração antiga do gerador, ruim, só sai antes se as duas não couberem, apagá-la
+            # resolver e o arquivo escolhido abrir e ter o jogo dentro
+            mkdir -p "$x"
+            local livre precisa=38654705664 tam libera=0
+            livre=$(livre_em "$x"); tam=$(( $(stat -L -c %s "$d") * 11 / 10 )); [ "$tam" -gt "$precisa" ] && precisa=$tam
+            if [ -n "$livre" ] && [ "$livre" -lt "$precisa" ]; then
+                local lista; [ -n "$refazer" ] && lista=$(bsdtar -tf "$d" 2>/dev/null) && grep -qiE '(^|/)PS3_GAME/|\.iso$' <<< "$lista" && libera=$(du -sb "$j" 2>/dev/null | cut -f1)
+                [ $((livre + ${libera:-0})) -ge "$precisa" ] || falha "pouco espaço para extrair o disco: $((livre / 1073741824)) GB livres em $x, e o jogo extraído ocupa uns 35 GB"
+                msg "sem espaço para as duas: apagando antes a extração ruim em $j"; rm -rf "$j"
+            fi
             msg "extraindo $d (uns 35 GB; leva alguns minutos)"; mkdir -p "$t"
             if ! bsdtar -xf "$d" -C "$t" >> "$LOG" 2>&1; then
                 rm -rf "$t"
@@ -573,7 +594,7 @@ achar_disco() {
                 [ $eh -eq 0 ] && falha "$(texto_digital "$np")"
             fi
         fi
-        ACHADO=$(achar_ps3game "$j" || achar_ps3game "$x") || falha "não achei PS3_GAME/USRDIR dentro de $d (uma .iso criptografada, como as da Redump, não serve)"
+        ACHADO=$(achar_ps3game "$j") || falha "não achei PS3_GAME/USRDIR dentro de $d (uma .iso criptografada, como as da Redump, não serve)"
         return 0
     fi
     [ -d "$d" ] || falha "a pasta do jogo $d não existe (foi movida ou renomeada?)"
