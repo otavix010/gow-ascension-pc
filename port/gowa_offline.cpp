@@ -1265,9 +1265,12 @@ static void gowa_register_task_lifts(void)
     }
 }
 
+static void h_sair_thread(ppu_context* ctx);   /* o fim das threads de som, mais abaixo */
+
 extern "C" void gowa_early_register(void)
 {
     gowa_register_task_lifts();
+    ps3_hle_register_ctx(0xAFF080A4u, "sys_ppu_thread_exit(gowa)", h_sair_thread);
     if (getenv("GOWA_NO_MMAPPER")) return;
     ps3_hle_register_ctx(0xDC578057u, "sys_mmapper_map_memory(gowa)", h_mmapper_map);
     ps3_hle_register_ctx(0x4643BA6Eu, "sys_mmapper_unmap_memory(gowa)", h_mmapper_unmap);
@@ -1558,6 +1561,52 @@ extern "C" void cellVdecOpen(void);
  * sempre (dreno + resolvedor) em tempo de execução, para A/B */
 extern "C" int g_gowa_ibl = 1;
 extern "C" volatile uint32_t g_gowa_ibl_parar = 0xFFFFFFFFu;   /* gowa_confere.cpp a usa só na reprodução */
+
+/* 26/12: escolher "Multiplayer" no menu travava o jogo (reports 409, 1122, 1130 e 1342). Sem rede, ele encerra o
+ * som para mostrar "Conexão de rede indisponível" (entrar na campanha não passa por aqui): a thread principal apaga
+ * o bit 2 do estado (arg+0x00) e espera a "brbDriver" e depois a "brbClient". A driver (func_006578E8) acorda por um
+ * temporizador, lê o índice de bloco do cellAudio e só manda evento à client se o índice andou. Se não andou na
+ * última volta (aqui ele anda em rajadas, no ritmo do WASAPI), a driver sai calada e a client (func_00658608) fica
+ * para sempre no sys_event_queue_receive, sem prazo.
+ * Na saída da driver vai um evento com contagem 0: a client não mistura nada (r5 == 0), confere o bit e sai. Se
+ * ela já tinha saído, o evento fica na fila, que o jogo destrói em seguida.
+ * GOWA_BRB_FIM=0 desliga. GOWA_BRB_TESTE=1 força a ordem ruim: congela o índice que a driver lê quando as threads
+ * de stream do som terminam, logo antes do encerramento dela. */
+extern "C" int64_t sys_event_port_send(ppu_context* ctx);
+extern "C" int64_t sys_ppu_thread_exit(ppu_context* ctx);
+
+static void h_sair_thread(ppu_context* ctx)
+{
+    static const int s_fim = [] { const char* e = getenv("GOWA_BRB_FIM"); return !(e && *e == '0'); }();
+    static const int s_teste = getenv("GOWA_BRB_TESTE") != nullptr;
+    const uint32_t lr = (uint32_t)ctx->lr;
+    const uint32_t BRB = 0x00A5AD80u;                    /* o arg das duas threads */
+    if (s_teste && lr >= 0x00648000u && lr < 0x00650000u) {
+        const uint32_t gelo = 0x58100040u;               /* página do índice da porta 0, fora do que o cellAudio usa */
+        const uint32_t de = vm_read32(BRB + 0x70u);
+        if (de && de != gelo) {
+            vm_write64(gelo, vm_read64(de));
+            vm_write64(gelo + 8u, vm_read64(vm_read32(BRB + 0x74u) ? vm_read32(BRB + 0x74u) : de));
+            vm_write32(BRB + 0x70u, gelo);
+            vm_write32(BRB + 0x74u, gelo + 8u);
+            fprintf(stderr, "[brb] teste: índice de bloco congelado antes do encerramento do som\n");
+        }
+    }
+    if (lr == 0x00657B2Cu) {                             /* só a saída da brbDriver */
+        const uint32_t arg = (uint32_t)ctx->gpr[31], porta = arg ? vm_read32(arg + 0x58u) : 0u;
+        if (s_fim && porta && porta != 0xFFFFFFFFu) {
+            uint64_t g[4];
+            for (int i = 0; i < 4; i++) g[i] = ctx->gpr[3 + i];
+            ctx->gpr[3] = porta;
+            ctx->gpr[4] = ctx->gpr[5] = ctx->gpr[6] = 0;
+            const int64_t r = sys_event_port_send(ctx);
+            for (int i = 0; i < 4; i++) ctx->gpr[3 + i] = g[i];
+            fprintf(stderr, "[brb] brbDriver terminou; brbClient avisada (r=0x%08X)\n", (uint32_t)r);
+        } else
+            fprintf(stderr, "[brb] brbDriver terminou; brbClient não avisada (correção %s, porta %u)\n", s_fim ? "ligada" : "desligada", porta);
+    }
+    ctx->gpr[3] = (uint64_t)sys_ppu_thread_exit(ctx);    /* não volta: salta para o corpo da thread */
+}
 
 extern "C" void gowa_offline_register(void)
 {
