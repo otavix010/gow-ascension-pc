@@ -4,6 +4,14 @@ O Otavix Launcher mostra este arquivo na página "Novidades" do jogo. Cada atual
 "## <data> · <versão>" e o texto em português (### pt), inglês (### en) e, quando houver, espanhol (### es).
 As mais novas ficam em cima.
 
+## 27/12/2026 · engine 0.13.9: DualShock 4 por Bluetooth
+### pt
+- **Controle:** correção na leitura do DualShock 4 por Bluetooth, sem Steam nem DS4Windows. Ainda não testamos com um DualShock 4 real: se você tem um, conte por um report se funcionou. Para o DualSense nada muda.
+### en
+- **Controller:** fix for reading the DualShock 4 over Bluetooth, without Steam or DS4Windows. We have not tested it with a real DualShock 4 yet: if you have one, please send a report telling us whether it worked. Nothing changes for the DualSense.
+### es
+- **Mando:** corrección en la lectura del DualShock 4 por Bluetooth, sin Steam ni DS4Windows. Aún no lo hemos probado con un DualShock 4 real: si tienes uno, cuéntanos en un reporte si funcionó. Para el DualSense no cambia nada.
+
 ## 26/12/2026 · "Multiplayer" não trava mais o jogo, aviso de placa sem DirectX 12 e extração do disco mais segura
 ### pt
 - **Windows e Linux:** escolher "Multiplayer" no menu travava o jogo. Agora ele mostra o aviso de rede indisponível e volta ao menu principal. O multiplayer online continua sem funcionar no port.
