@@ -1006,8 +1006,16 @@ if [ -n "\${GAMESCOPE_WAYLAND_DISPLAY:-}" ] || [ "\${XDG_CURRENT_DESKTOP:-}" = g
 # idioma: o wine informa ao jogo o idioma do LANG do processo, que muda conforme quem abre o jogo (modo jogo da Steam,
 # launcher, terminal) -- e o jogo grava no save o idioma que recebeu. Sem PS3_IDIOMA escolhido (no ambiente ou no
 # gowa_opcoes.txt do launcher; "auto" não conta), decide aqui: no SteamOS, o idioma da Steam; fora dele, o
-# LC_ALL/LC_MESSAGES/LANG e, se vazios, o da Steam
-idioma_de() { case "\$1" in pt*|brazilian|portuguese) echo pt-br ;; fr*|french) echo fr ;; es*|spanish|latam) echo es ;; en*|english) echo en ;; esac; }
+# LC_ALL/LC_MESSAGES/LANG e, se vazios, o da Steam. Alemão, italiano, holandês, russo, polonês e turco só contam quando
+# o disco do jogador traz o pacote deles (o europeu traz quase todos; o americano, nenhum)
+idioma_do_disco() { if [ -f "\$R/vfs/PS3_GAME/USRDIR/\$2.PSARC" ]; then echo "\$1"; fi; }
+idioma_de() {
+    case "\$1" in
+        pt*|brazilian|portuguese) echo pt-br ;; fr*|french) echo fr ;; es*|spanish|latam) echo es ;; en*|english) echo en ;;
+        de*|german) idioma_do_disco de GERMAN ;; it*|italian) idioma_do_disco it ITALIAN ;; nl*|dutch) idioma_do_disco nl DUTCH ;;
+        ru*|russian) idioma_do_disco ru RUSSIAN ;; pl*|polish) idioma_do_disco pl POLISH ;; tr*|turkish) idioma_do_disco tr TURKISH ;;
+    esac
+}
 idioma_steam() { sed -n 's/.*"language"[[:space:]]*"\([a-z]*\)".*/\1/p' "\$HOME/.steam/registry.vdf" 2>/dev/null | head -1; }
 OP=("\$R/port/build_v3rz/gowa_opcoes.txt" "\$R/port/gowa_opcoes.txt" "\$R/gowa_opcoes.txt")
 if { [ -z "\${PS3_IDIOMA:-}" ] || [ "\$PS3_IDIOMA" = auto ]; } && ! grep -hs '^PS3_IDIOMA=' "\${OP[@]}" | tr -d '\r' | grep -qvE '=(auto)?\$'; then
@@ -1028,6 +1036,8 @@ grep -qF "W=\${OTX_WINE:-$WINE}" "$R/jogar.sh" 2>/dev/null || rm -f "$OUT/7_joga
 grep -qF otx_proton "$R/jogar.sh" 2>/dev/null || rm -f "$OUT/7_jogar.ok"
 # e um de antes da janela no gamescope (report 1620)
 grep -qF GAMESCOPE_WAYLAND_DISPLAY "$R/jogar.sh" 2>/dev/null || rm -f "$OUT/7_jogar.ok"
+# e um de antes dos idiomas que só o disco europeu tem
+grep -qF idioma_do_disco "$R/jogar.sh" 2>/dev/null || rm -f "$OUT/7_jogar.ok"
 etapa 7_jogar jogar
 
 # ---------------------------------------------------------------------------- shaders pré-compilados (opcional)
