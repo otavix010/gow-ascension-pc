@@ -1024,7 +1024,8 @@ if { [ -z "\${PS3_IDIOMA:-}" ] || [ "\$PS3_IDIOMA" = auto ]; } && ! grep -hs '^P
     I=
     if grep -qs '^ID=steamos' /etc/os-release || [ -z "\$L" ]; then I=\$(idioma_de "\$(idioma_steam)"); fi
     [ -z "\$I" ] && I=\$(idioma_de "\$L")
-    [ -n "\$I" ] && export PS3_IDIOMA=\$I
+    # PS3_IDIOMA_AUTO: não foi o jogador que escolheu, então a engine não troca o idioma de um save europeu
+    [ -n "\$I" ] && export PS3_IDIOMA=\$I PS3_IDIOMA_AUTO=1
 fi
 cd "\$R/port/build_v3rz" && exec "\$W" gowa.exe "\$(z "\$R/jogo/GOWA.elf")" > "\$R/out/jogo.log" 2>&1
 EOF
@@ -1037,7 +1038,7 @@ grep -qF otx_proton "$R/jogar.sh" 2>/dev/null || rm -f "$OUT/7_jogar.ok"
 # e um de antes da janela no gamescope (report 1620)
 grep -qF GAMESCOPE_WAYLAND_DISPLAY "$R/jogar.sh" 2>/dev/null || rm -f "$OUT/7_jogar.ok"
 # e um de antes dos idiomas que só o disco europeu tem
-grep -qF idioma_do_disco "$R/jogar.sh" 2>/dev/null || rm -f "$OUT/7_jogar.ok"
+grep -qF PS3_IDIOMA_AUTO "$R/jogar.sh" 2>/dev/null || rm -f "$OUT/7_jogar.ok"
 etapa 7_jogar jogar
 
 # ---------------------------------------------------------------------------- shaders pré-compilados (opcional)
