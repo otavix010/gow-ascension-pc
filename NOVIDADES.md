@@ -4,6 +4,20 @@ O Otavix Launcher mostra este arquivo na página "Novidades" do jogo. Cada atual
 "## <data> · <versão>" e o texto em português (### pt), inglês (### en) e, quando houver, espanhol (### es).
 As mais novas ficam em cima.
 
+## 28/12/2026 · engine 0.13.10: mais idiomas com o disco europeu
+### pt
+- **Disco europeu, idioma automático:** um jogo novo agora também começa em alemão, italiano, russo, polonês ou turco quando esse é o idioma do Windows ou, no Linux, da Steam ou do sistema. Antes ele começava em inglês.
+- **Disco europeu, jogo já salvo:** escolher um idioma na opção "Idioma" agora também troca o de um jogo já salvo (disco BCES01741). O progresso não muda, e o port guarda uma cópia das configurações antes da primeira troca. No Automático, o jogo salvo continua no idioma dele.
+- **Disco americano:** nada muda.
+### en
+- **European disc, automatic language:** a new game now also starts in German, Italian, Russian, Polish or Turkish when that is the language of Windows or, on Linux, of Steam or the system. It used to start in English.
+- **European disc, existing saves:** picking a language in the "Language" option now also changes it in a game you have already saved (disc BCES01741). Your progress stays the same, and the port keeps a copy of the settings before the first change. On Automatic, the saved game keeps its own language.
+- **American disc:** nothing changes.
+### es
+- **Disco europeo, idioma automático:** una partida nueva ahora también empieza en alemán, italiano, ruso, polaco o turco cuando ese es el idioma de Windows o, en Linux, de Steam o del sistema. Antes empezaba en inglés.
+- **Disco europeo, partidas guardadas:** elegir un idioma en la opción "Idioma" ahora también cambia el de una partida ya guardada (disco BCES01741). El progreso no cambia, y el port guarda una copia de la configuración antes del primer cambio. En Automático, la partida guardada conserva su idioma.
+- **Disco americano:** nada cambia.
+
 ## 27/12/2026 · engine 0.13.9: DualShock 4 por Bluetooth
 ### pt
 - **Controle:** correção na leitura do DualShock 4 por Bluetooth, sem Steam nem DS4Windows. Ainda não testamos com um DualShock 4 real: se você tem um, conte por um report se funcionou. Para o DualSense nada muda.
